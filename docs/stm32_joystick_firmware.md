@@ -118,28 +118,10 @@ Manager shows a USB serial COM port or a local Linux host shows
 
 ## Windows USB to Oracle VM
 
-The Oracle VM cannot open a USB device attached to the Windows PC. Windows
-must own the COM port and forward the raw bytes to a TTY endpoint on the VM.
-A local Linux machine attached to the board can instead use `/dev/ttyACM*`
-directly. For a remote VM, the following is one way to route the bytes over
-an existing SSH connection. Keep both TCP listeners on loopback.
-
-1. On the VM, install `socat` and run
-   `socat PTY,link="$XDG_RUNTIME_DIR/stm32-joy",rawer,echo=0 TCP-LISTEN:7000,bind=127.0.0.1,reuseaddr`.
-   Use another private, user-owned directory for the link if
-   `XDG_RUNTIME_DIR` is unset. Keep this single-session relay running.
-2. From Windows, open the tunnel
-   `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:7000:127.0.0.1:7000 ubuntu@VM_HOST`.
-   In another Windows terminal use pySerial's raw
-   [tcp_serial_redirect.py example](https://github.com/pyserial/pyserial/blob/v3.5/examples/tcp_serial_redirect.py)
-   with pySerial installed. Run
-   `py tcp_serial_redirect.py --dtr 1 -c 127.0.0.1:7000 COM5 115200`,
-   substituting the assigned COM port.
-3. Pass the VM's PTY link as `stm32_joy_port` to the Fortress launch with
-   `teleop:=true`. Restore the relay before rearming after a connection loss.
-   Restart the relay and open a fresh PTY after a tunnel interruption so that
-   pending bytes from the old connection are discarded. Verify that stopping
-   the Windows relay or SSH tunnel causes neutral output before testing motion.
+Windows owns the board's USB CDC COM port when the board is plugged into the
+PC. Use the [Python SSH relay](stm32_serial_relay.md) to create a virtual TTY
+for the ROS bridge on the Oracle VM. A local Linux machine attached directly to
+the board can use its own `/dev/ttyACM*`.
 
 ## Verified results
 

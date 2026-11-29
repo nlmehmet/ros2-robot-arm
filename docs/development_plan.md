@@ -39,6 +39,11 @@ the ROS-side receiver. Bench acceptance requires local flashing, USB CDC
 enumeration, joystick calibration and timeout/rearm checks through simulation.
 See the [firmware guide](stm32_joystick_firmware.md).
 
+The Windows relay checkpoint requires byte-transparent forwarding over SSH
+to a VM PTY, recovery after virtual COM disconnect, and no automatic reset
+of the ROS bridge watchdog or rearm latch. See the
+[serial relay guide](stm32_serial_relay.md).
+
 
 ## Decisions before implementation
 
