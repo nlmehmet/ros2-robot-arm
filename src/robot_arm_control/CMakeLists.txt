@@ -28,11 +28,17 @@ install(DIRECTORY config
 add_library(stm32_mock STATIC src/stm32_mock.cpp)
 target_include_directories(stm32_mock PUBLIC include)
 
+add_library(stm32_joystick_protocol STATIC src/joystick_protocol.cpp)
+target_include_directories(stm32_joystick_protocol PUBLIC include)
+
 add_library(stm32_linux_serial STATIC src/linux_serial_transport.cpp)
 target_link_libraries(stm32_linux_serial PUBLIC stm32_mock)
 
 if(BUILD_TESTING)
   enable_testing()
+  add_executable(test_joystick_protocol test/test_joystick_protocol.cpp)
+  target_link_libraries(test_joystick_protocol PRIVATE stm32_joystick_protocol)
+  add_test(NAME stm32_joystick_protocol COMMAND test_joystick_protocol)
   add_executable(test_stm32_mock test/test_stm32_mock.cpp)
   target_link_libraries(test_stm32_mock PRIVATE stm32_mock)
   add_test(NAME stm32_mock COMMAND test_stm32_mock)

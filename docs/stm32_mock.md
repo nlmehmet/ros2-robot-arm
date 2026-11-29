@@ -10,8 +10,8 @@ The mock exchanges complete ten-byte packets. Bytes 0–1 contain `53 4d` in
 hexadecimal, byte 2 is version `1`, and byte 3 is kind `1` for requests or `2`
 for acknowledgements. Bytes 4–7 hold the little-endian sequence number and
 bytes 8–9 hold the little-endian CRC-16/CCITT-FALSE of bytes 0–7. The packet
-format is a test fixture. Physical framing and the STM32 wire protocol remain
-design decisions for the hardware phase.
+format is a test fixture. The separate [joystick protocol](stm32_joystick_protocol.md)
+defines framing for joystick samples.
 
 The transport interface is nonblocking and used from a single caller thread.
 The probe allows one outstanding request. It accepts only a matching response
@@ -73,8 +73,7 @@ to discard any partial frame. Reestablish a frame boundary at both endpoints,
 call `connect()` to reopen and flush the TTY, and then call
 `Heartbeat::reset_fault()`. The next heartbeat uses a fresh sequence and
 requires a matching acknowledgement. Reconnect attempts are caller-driven.
-These settings and ten-byte frames are for the host fixture. The physical
-framing, baud rate, and recovery protocol are still open.
+These settings and ten-byte frames are for the host fixture.
 
 ## Focused verification
 

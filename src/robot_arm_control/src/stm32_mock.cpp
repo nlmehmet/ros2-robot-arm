@@ -1,5 +1,7 @@
 #include "robot_arm_control/stm32_mock.hpp"
 
+#include "crc16.hpp"
+
 #include <stdexcept>
 #include <utility>
 
@@ -10,26 +12,13 @@ namespace
 constexpr std::uint8_t request_kind = 1;
 constexpr std::uint8_t reply_kind = 2;
 
-// CRC-16/CCITT-FALSE covers the magic, version, kind and little-endian sequence.
-std::uint16_t checksum(const Frame & frame)
-{
-  std::uint16_t crc = 0xffff;
-  for (std::size_t index = 0; index < 8; ++index) {
-    crc ^= static_cast<std::uint16_t>(frame[index]) << 8;
-    for (int bit = 0; bit < 8; ++bit) {
-      crc = static_cast<std::uint16_t>((crc << 1) ^ ((crc & 0x8000) ? 0x1021 : 0));
-    }
-  }
-  return crc;
-}
-
 Frame encode(std::uint8_t kind, std::uint32_t sequence)
 {
   Frame frame{0x53, 0x4d, 1, kind};
   for (std::size_t index = 0; index < 4; ++index) {
     frame[4 + index] = static_cast<std::uint8_t>(sequence >> (8 * index));
   }
-  const auto crc = checksum(frame);
+  const auto crc = detail::crc16_ccitt_false(frame.data(), 8);
   frame[8] = static_cast<std::uint8_t>(crc);
   frame[9] = static_cast<std::uint8_t>(crc >> 8);
   return frame;

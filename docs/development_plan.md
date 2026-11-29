@@ -23,6 +23,11 @@ and writes, backpressure, heartbeat timeout, CRC rejection, hangup, and reconnec
 with explicit heartbeat reset. The mock frames remain a host test fixture.
 See the [STM32 host communication design](stm32_mock.md).
 
+The Phase 5 joystick protocol checkpoint requires deterministic coverage of wire
+encoding, fragmented and corrupt frames, resynchronization, sequence ordering
+and wraparound, and latched watchdog and disconnect recovery. See the
+[STM32 joystick protocol](stm32_joystick_protocol.md).
+
 ## Decisions before implementation
 
 - Confirm robot geometry, actuator limits, payload, and joint naming before phase 1.

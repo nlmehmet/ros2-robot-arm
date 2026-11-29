@@ -90,3 +90,7 @@ The mock uses in-memory transports or an opt-in nonblocking Linux TTY backend.
 The serial backend is a separate static target exercised through PTYs. No launch
 file or controller plugin opens a serial device. See the
 [STM32 host communication design](stm32_mock.md).
+
+The [STM32 joystick codec](stm32_joystick_protocol.md) consumes a byte stream
+and supervises sample freshness in a separate C++17 target. Transport integration
+belongs in the future hardware backend.
