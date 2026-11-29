@@ -28,6 +28,12 @@ encoding, fragmented and corrupt frames, resynchronization, sequence ordering
 and wraparound, and latched watchdog and disconnect recovery. See the
 [STM32 joystick protocol](stm32_joystick_protocol.md).
 
+The Phase 5 joystick bridge checkpoint requires PTY-backed verification of Joy
+mapping, simulated joint motion, neutral output on timeout and disconnect, and
+explicit rearming after both faults. The test must run through the existing
+Fortress teleop node and simulation controller with physical actuation disabled.
+
+
 ## Decisions before implementation
 
 - Confirm robot geometry, actuator limits, payload, and joint naming before phase 1.

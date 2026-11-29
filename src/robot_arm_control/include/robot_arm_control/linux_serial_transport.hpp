@@ -1,10 +1,16 @@
 #ifndef ROBOT_ARM_CONTROL__LINUX_SERIAL_TRANSPORT_HPP_
 #define ROBOT_ARM_CONTROL__LINUX_SERIAL_TRANSPORT_HPP_
 
+#include <memory>
 #include <string>
 #include <termios.h>
 
 #include "robot_arm_control/stm32_mock.hpp"
+
+namespace robot_arm_control
+{
+class LinuxSerialPort;
+}
 
 namespace robot_arm_control::stm32_mock
 {
@@ -29,9 +35,7 @@ public:
 private:
   bool advance_write();
 
-  std::string path_;
-  speed_t baud_;
-  int fd_{-1};
+  std::unique_ptr<LinuxSerialPort> port_;
   Frame rx_{};
   Frame tx_{};
   std::size_t rx_size_{0};

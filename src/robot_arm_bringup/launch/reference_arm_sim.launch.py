@@ -57,7 +57,25 @@ def generate_launch_description():
         if joint not in bounds:
             raise ValueError(f'Unknown joystick joint {joint!r}. Choose from {", ".join(bounds)}')
         lower, upper = bounds[joint]
-        return [Node(
+        serial_port = LaunchConfiguration('stm32_joy_port').perform(context)
+        actions = []
+        remappings = [('~/joint_trajectory', '/arm_trajectory_controller/joint_trajectory')]
+        if serial_port:
+            actions.append(Node(
+                package='robot_arm_control', executable='stm32_joystick_bridge',
+                parameters=[{
+                    'port': serial_port,
+                    'baud_rate': ParameterValue(LaunchConfiguration('stm32_joy_baud'), value_type=int),
+                    'axis_0': ParameterValue(LaunchConfiguration('stm32_joy_axis_0'), value_type=int),
+                    'axis_1': ParameterValue(LaunchConfiguration('stm32_joy_axis_1'), value_type=int),
+                    'timeout_ms': ParameterValue(LaunchConfiguration('stm32_joy_timeout_ms'), value_type=int),
+                }],
+                remappings=[('joy', 'stm32_joy')],
+                output='screen',
+            ))
+            remappings.append(('joy', 'stm32_joy'))
+
+        actions.append(Node(
             package='robot_arm_teleop', executable='sim_joystick',
             parameters=[{
                 'joint': joint, 'lower_rad': lower, 'upper_rad': upper,
@@ -67,9 +85,10 @@ def generate_launch_description():
                 'scale_rad_s': ParameterValue(LaunchConfiguration('joy_scale'), value_type=float),
                 'input_timeout_s': ParameterValue(LaunchConfiguration('joy_timeout'), value_type=float),
             }],
-            remappings=[('~/joint_trajectory', '/arm_trajectory_controller/joint_trajectory')],
+            remappings=remappings,
             output='screen',
-        )]
+        ))
+        return actions
 
     server = ExecuteProcess(
         cmd=["ign", "gazebo", "-s", "-r", str(bringup / "worlds/phase2a.sdf")],
@@ -122,6 +141,11 @@ def generate_launch_description():
         DeclareLaunchArgument('joy_deadman_button', default_value='0', description='Zero-based button index'),
         DeclareLaunchArgument('joy_scale', default_value='0.4', description='Full-stick command rate in rad/s'),
         DeclareLaunchArgument('joy_timeout', default_value='0.25', description='Joy receipt timeout in seconds'),
+        DeclareLaunchArgument('stm32_joy_port', default_value='', description='Optional STM32 joystick serial device'),
+        DeclareLaunchArgument('stm32_joy_baud', default_value='115200', description='STM32 joystick baud rate'),
+        DeclareLaunchArgument('stm32_joy_axis_0', default_value='1', description='Joy axis 0 from signed STM32 axis 1 or 2'),
+        DeclareLaunchArgument('stm32_joy_axis_1', default_value='2', description='Joy axis 1 from signed STM32 axis 1 or 2'),
+        DeclareLaunchArgument('stm32_joy_timeout_ms', default_value='250', description='STM32 sample timeout in milliseconds'),
         RegisterEventHandler(OnShutdown(on_shutdown=clean_controller_config)),
         RegisterEventHandler(OnProcessExit(
             target_action=server,

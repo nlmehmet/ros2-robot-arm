@@ -3,8 +3,8 @@
 The sender publishes complete joystick samples periodically, including when the
 controls are stationary. The receiver gets a stream of bytes from its caller.
 The codec uses C++17 and fixed-size buffers, with no ROS, OS, or board dependency.
-The joystick sample carries input data only. The Linux serial transport and
-heartbeat continue to serve the separate ten-byte host fixture.
+The joystick sample carries input data only. The bridge shares Linux TTY setup and byte I/O with the separate ten-byte
+heartbeat transport.
 
 ## Wire format
 
@@ -66,3 +66,78 @@ accidental corruption and ordering errors.
 
 The test target `stm32_joystick_protocol` uses independent wire vectors and an
 injected clock. It runs alongside the heartbeat and Linux PTY regression tests.
+
+## ROS 2 bridge
+
+Use a stable device path and launch the bridge with the Fortress teleop option.
+For example, with X on Joy axis 0 and button 0 as the deadman:
+
+```bash
+ros2 launch robot_arm_bringup reference_arm_sim.launch.py \
+  teleop:=true stm32_joy_port:=/dev/serial/by-id/DEVICE \
+  stm32_joy_baud:=115200 stm32_joy_timeout_ms:=250
+```
+
+The bridge can also run with `ros2 run robot_arm_control stm32_joystick_bridge`
+and startup ROS parameters. It publishes `sensor_msgs/msg/Joy` on relative
+topic `joy` with best-effort QoS and depth one. The Fortress launch remaps both
+the bridge and its teleop subscriber to `stm32_joy` when a port is specified.
+With an empty serial port, Fortress teleop continues to subscribe to `joy`.
+
+| Node parameter | Fortress launch argument | Default and meaning |
+| --- | --- | --- |
+| `port` | `stm32_joy_port` | Required device path for the bridge |
+| `baud_rate` | `stm32_joy_baud` | 115200 baud, raw 8N1. Also supports 9600, 19200, 38400, 57600 and 230400 |
+| `axis_0` | `stm32_joy_axis_0` | 1 for X. Use 2 for Y or a negative value to invert |
+| `axis_1` | `stm32_joy_axis_1` | 2 for Y. Map a different source axis from `axis_0` |
+| `timeout_ms` | `stm32_joy_timeout_ms` | 250 ms of steady time. Range 6–1000 ms |
+
+The bridge divides axis values by 1000 and unpacks 16 buttons in bit order,
+starting from bit 0. Only valid, advancing samples refresh its watchdog.
+It emits two zero axes and 16 released buttons while waiting for input, during a
+latched fault and while waiting for an all-buttons-released sample. A fault
+closes the port and publishes neutral immediately. The neutral stream continues
+at 20 Hz until input is enabled again.
+
+Restore the serial connection and call:
+
+```bash
+ros2 service call /stm32_joystick_bridge/rearm std_srvs/srv/Trigger '{}'
+```
+
+A successful response means the port was opened and its queues flushed.
+The bridge requires an advancing sample with all buttons released before it
+passes through input. Release the buttons before pressing the configured
+Fortress deadman again. Rearm retains the last accepted sequence. Restart the
+bridge to establish a new session if an STM32 power cycle resets the counter.
+At bridge startup, release all buttons to enable input. If startup times out,
+call the same rearm service.
+
+The bridge is an input source for simulation. It sends no serial commands and
+launches no physical hardware backend. After input stops, the simulation may
+finish the last bounded waypoint over its existing command horizon.
+
+## Validation
+
+Run the focused CTest targets after building and sourcing the Humble workspace:
+
+```bash
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+colcon test --packages-select robot_arm_control robot_arm_bringup \
+  --event-handlers console_direct+ --ctest-args -R stm32
+colcon test-result --verbose
+```
+
+The PTY test drives the complete serial-to-Fortress path. It checks a fragmented
+escaped frame, swapped and inverted axes, button mapping, simulated joint
+motion, watchdog expiry under corrupt and duplicate traffic, a real PTY hangup,
+and explicit rearming with a fresh release after both faults.
+
+The Phase 5 checkpoint passed on Ubuntu 22.04 with ROS 2 Humble and Gazebo
+Fortress. Colcon built the four packages through `robot_arm_bringup`, and all
+14 structural checks and three focused STM32 C++ targets passed. The
+PTY-to-Fortress test passed with simulated `joint_6` moving more than 0.025 rad
+in the commanded direction, then verified recovery after a watchdog fault and a
+PTY replacement. ROS and Gazebo endpoint cleanup passed. The simulation test
+required loopback networking. Physical actuation stayed disabled.

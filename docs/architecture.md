@@ -87,10 +87,12 @@ See the [Phase 4 joystick guide](phase4_sim_joystick.md).
 
 Phase 5 adds a host-only STM32 probe and heartbeat in `robot_arm_control`.
 The mock uses in-memory transports or an opt-in nonblocking Linux TTY backend.
-The serial backend is a separate static target exercised through PTYs. No launch
-file or controller plugin opens a serial device. See the
+The fixed-size heartbeat transport is exercised through PTYs. See the
 [STM32 host communication design](stm32_mock.md).
 
-The [STM32 joystick codec](stm32_joystick_protocol.md) consumes a byte stream
-and supervises sample freshness in a separate C++17 target. Transport integration
-belongs in the future hardware backend.
+The [STM32 joystick bridge](stm32_joystick_protocol.md#ros-2-bridge) in
+`robot_arm_control` shares raw Linux TTY I/O with the heartbeat transport and
+feeds the variable-length joystick stream into the C++17 receiver. Bringup can
+route the bridge's Joy output to the existing Fortress teleop node. The bridge
+exposes only joystick input and a rearm service. Physical actuation remains
+disabled.
