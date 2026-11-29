@@ -33,6 +33,12 @@ mapping, simulated joint motion, neutral output on timeout and disconnect, and
 explicit rearming after both faults. The test must run through the existing
 Fortress teleop node and simulation controller with physical actuation disabled.
 
+The STM32F103C8T6 firmware checkpoint requires reproducible ELF, HEX and BIN
+artifacts within the device memory limits and deterministic compatibility with
+the ROS-side receiver. Bench acceptance requires local flashing, USB CDC
+enumeration, joystick calibration and timeout/rearm checks through simulation.
+See the [firmware guide](stm32_joystick_firmware.md).
+
 
 ## Decisions before implementation
 

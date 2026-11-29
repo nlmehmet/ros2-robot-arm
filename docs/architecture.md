@@ -96,3 +96,8 @@ feeds the variable-length joystick stream into the C++17 receiver. Bringup can
 route the bridge's Joy output to the existing Fortress teleop node. The bridge
 exposes only joystick input and a rearm service. Physical actuation remains
 disabled.
+
+The [STM32F103C8T6 joystick firmware](stm32_joystick_firmware.md) has a
+standalone ARM build outside colcon. It samples the joystick locally and sends
+the same versioned input frames over USB CDC. A Windows USB host can relay the
+raw stream to the VM through an SSH tunnel and a Linux PTY.

@@ -67,6 +67,9 @@ accidental corruption and ordering errors.
 The test target `stm32_joystick_protocol` uses independent wire vectors and an
 injected clock. It runs alongside the heartbeat and Linux PTY regression tests.
 
+The [STM32F103C8T6 firmware guide](stm32_joystick_firmware.md) covers building,
+flashing and connecting a physical sender.
+
 ## ROS 2 bridge
 
 Use a stable device path and launch the bridge with the Fortress teleop option.
