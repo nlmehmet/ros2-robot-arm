@@ -28,11 +28,18 @@ install(DIRECTORY config
 add_library(stm32_mock STATIC src/stm32_mock.cpp)
 target_include_directories(stm32_mock PUBLIC include)
 
+add_library(stm32_linux_serial STATIC src/linux_serial_transport.cpp)
+target_link_libraries(stm32_linux_serial PUBLIC stm32_mock)
+
 if(BUILD_TESTING)
   enable_testing()
   add_executable(test_stm32_mock test/test_stm32_mock.cpp)
   target_link_libraries(test_stm32_mock PRIVATE stm32_mock)
   add_test(NAME stm32_mock COMMAND test_stm32_mock)
+  add_executable(test_linux_serial_transport test/test_linux_serial_transport.cpp)
+  target_link_libraries(test_linux_serial_transport PRIVATE stm32_linux_serial "-Wl,--wrap=write")
+  add_test(NAME stm32_linux_serial COMMAND test_linux_serial_transport)
+  set_tests_properties(stm32_linux_serial PROPERTIES TIMEOUT 10)
 endif()
 
 ament_package()

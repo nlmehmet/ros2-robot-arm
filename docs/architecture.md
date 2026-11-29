@@ -85,6 +85,8 @@ joint's URDF velocity limit. Teleop uses steady time for the input and feedback
 watchdogs. The launch connects its private output to the simulation controller.
 See the [Phase 4 joystick guide](phase4_sim_joystick.md).
 
-Phase 5 introduces a host-only STM32 communication mock in `robot_arm_control`.
-Its in-memory packet transport and probe state machine build separately from
-the Fortress controller plugin. See the [mock communication design](stm32_mock.md).
+Phase 5 adds a host-only STM32 probe and heartbeat in `robot_arm_control`.
+The mock uses in-memory transports or an opt-in nonblocking Linux TTY backend.
+The serial backend is a separate static target exercised through PTYs. No launch
+file or controller plugin opens a serial device. See the
+[STM32 host communication design](stm32_mock.md).

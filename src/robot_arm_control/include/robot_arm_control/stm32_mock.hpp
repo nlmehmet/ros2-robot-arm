@@ -10,7 +10,7 @@
 namespace robot_arm_control::stm32_mock
 {
 
-// Mock frames are complete packets. No device or wire transport is selected.
+// Complete packets for the host fixture. The physical wire format is undecided.
 using Frame = std::array<std::uint8_t, 10>;
 
 class Transport
