@@ -13,6 +13,7 @@ import time
 
 import rclpy
 from rclpy.qos import qos_profile_sensor_data
+from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import Joy
 from std_srvs.srv import Trigger
 from trajectory_msgs.msg import JointTrajectory
@@ -52,6 +53,47 @@ def validate(path, first_master, unplug):
                                  commands.append, 10)
         rearm = node.create_client(Trigger, '/stm32_joystick_bridge/rearm')
         require(rearm.wait_for_service(timeout_sec=5), 'Rearm service unavailable')
+
+        # Diagnose the same graph symptoms observed on the Oracle host. This is
+        # a clean hosted simulation, not a claim about the live ARM64 VM.
+        clock_stamps = []
+        node.create_subscription(Clock, '/clock',
+                                 lambda m: clock_stamps.append(m.clock.sec * 10**9 + m.clock.nanosec),
+                                 qos_profile_sensor_data)
+        initial_state = read_state().header.stamp
+        initial_stamp = initial_state.sec * 10**9 + initial_state.nanosec
+
+        def graph_snapshot():
+            names = [ns.rstrip('/') + '/' + name
+                     for name, ns in node.get_node_names_and_namespaces()]
+            return {
+                'bridge_nodes': names.count('/stm32_joystick_bridge'),
+                'teleop_nodes': names.count('/sim_joystick'),
+                'controller_managers': names.count('/controller_manager'),
+                'joy_publishers': node.count_publishers('/stm32_joy'),
+                'joy_subscribers': [x.node_name for x in node.get_subscriptions_info_by_topic('/stm32_joy')],
+                'joint_state_publishers': node.count_publishers('/joint_states'),
+                'clock_publishers': node.count_publishers('/clock'),
+                'trajectory_subscribers': node.count_subscribers('/arm_trajectory_controller/joint_trajectory'),
+            }
+
+        def ready():
+            g = graph_snapshot()
+            state = read_state().header.stamp
+            return (g['bridge_nodes'] == g['teleop_nodes'] == g['controller_managers'] == 1
+                    and g['joy_publishers'] == g['joint_state_publishers'] == g['clock_publishers'] == 1
+                    and g['joy_subscribers'].count('sim_joystick') == 1
+                    and g['trajectory_subscribers'] >= 1
+                    and len(clock_stamps) >= 2 and clock_stamps[-1] > clock_stamps[0]
+                    and state.sec * 10**9 + state.nanosec > initial_stamp)
+
+        try:
+            wait_for_state(node, ready)
+        finally:
+            print(f'Oracle readiness graph: {graph_snapshot()}; clock samples={len(clock_stamps)}',
+                  flush=True)
+        print('PASS unique bridge, teleop and manager; topic routing and advancing feedback',
+              flush=True)
 
         def request_rearm():
             return wait_future(node, rearm.call_async(Trigger.Request()), 3).success
