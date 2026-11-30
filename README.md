@@ -12,6 +12,10 @@ Hosted simulation and firmware builds have passed; real-device acceptance and ph
 
 ## Demonstration and measured evidence
 
+![Actual joint 6 telemetry animation](docs/media/stm32-joint-feedback.gif)
+
+**Measured simulation telemetry animation:** reconstructed from timestamped Gazebo joint-state feedback during the successful [virtual STM32 joystick regression](https://github.com/nlmehmet/ros2-robot-arm/actions/runs/46489065781). This is a data-driven visualization, not GUI footage or physical hardware. [Raw trace](docs/media/stm32-joint-feedback.json) · [Capture method](docs/simulation_demo.md).
+
 ![Measured six-joint tracking errors from hosted simulation](docs/media/simulation-tracking-evidence.svg)
 
 The chart is derived from the first nominal trajectory's actual endpoint errors in [integration CI #46478676562](https://github.com/nlmehmet/ros2-robot-arm/actions/runs/46478676562), not a screenshot or physical measurement. Largest error in that goal: **0.004429 rad**. All five ROS packages built; the colcon result summary recorded **12 tests, zero errors, zero failures and zero skipped**. The independent root structural suite ran 14 tests.
