@@ -1,0 +1,19 @@
+name: Offline workspace validation
+on:
+  push:
+    branches: [main, 'docs/portfolio-readiness']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  structural-tests:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run offline workspace contracts
+        run: python3 -m unittest discover -s tests -v
