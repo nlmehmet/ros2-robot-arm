@@ -12,6 +12,10 @@ Hosted simulation and firmware builds have passed; real-device acceptance and ph
 
 ## Demonstration and measured evidence
 
+![Actual RViz reference model rendering](docs/media/rviz-reference.png)
+
+**RViz reference pose:** actual 1280 × 800 capture from [hosted RViz visualization CI](https://github.com/nlmehmet/ros2-robot-arm/actions/runs/46492980382), generated from the repository Xacro model with live ROS joint-state feedback. Geometry is illustrative; the static reference pose is not a moving Gazebo GUI recording or physical hardware.
+
 ![Actual joint 6 telemetry animation](docs/media/stm32-joint-feedback.gif)
 
 **Measured simulation telemetry animation:** reconstructed from timestamped Gazebo joint-state feedback during the successful [virtual STM32 joystick regression](https://github.com/nlmehmet/ros2-robot-arm/actions/runs/46489065781). This is a data-driven visualization, not GUI footage or physical hardware. [Raw trace](docs/media/stm32-joint-feedback.json) · [Capture method](docs/simulation_demo.md).
@@ -123,7 +127,7 @@ See the [reference arm launch guide](src/robot_arm_bringup/launch/README.md) for
 
 ## Validation limitations
 
-The hosted x86_64 Humble/Fortress integration passed. Interactive RViz rendering, real STM32 USB input through the Windows/Oracle relay, and the current Oracle ARM64 runtime remain separate verification gates. No physical motor controller is provided.
+The hosted x86_64 Humble/Fortress integration passed. Hosted RViz reference-pose rendering passed; interactive operation on the current Oracle ARM64 runtime and real STM32 USB input through the Windows/Oracle relay remain separate verification gates. No physical motor controller is provided.
 
 Package maintainer metadata and licensing should be reviewed before distribution; no contact details have been invented.
 
