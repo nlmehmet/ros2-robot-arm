@@ -1,0 +1,44 @@
+name: Preserve verified RViz reference image
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/preserve-rviz-evidence.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+jobs:
+  preserve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET: nlmehmet/ros2-robot-arm
+      ARTIFACT_ID: '15411829407'
+      ARTIFACT_SHA256: '42381039b0e6b781e6f6236026ba29bee4bcc121a0296487894bab1d54a6df9d'
+      EVIDENCE_BRANCH: evidence/rviz-46492980382
+    steps:
+      - name: Verify immutable reviewed screenshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$TARGET/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/rviz.zip"
+          echo "$ARTIFACT_SHA256  $RUNNER_TEMP/rviz.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import base64,json,os,pathlib,struct,zipfile
+          d=pathlib.Path(os.environ["RUNNER_TEMP"])
+          with zipfile.ZipFile(d/"rviz.zip") as z:
+              assert z.namelist()==["rviz-reference.png"]
+              assert 10000<z.getinfo("rviz-reference.png").file_size<2000000
+              raw=z.read("rviz-reference.png")
+          assert raw.startswith(b"\x89PNG\r\n\x1a\n")
+          assert struct.unpack(">II",raw[16:24])==(1280,800)
+          (d/"upload.json").write_text(json.dumps({"message":"Preserve reviewed actual RViz reference screenshot","content":base64.b64encode(raw).decode(),"branch":os.environ["EVIDENCE_BRANCH"]}))
+          PY
+      - name: Store screenshot on evidence branch only
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha="$(gh api "repos/$TARGET/git/ref/heads/main" --jq .object.sha)"
+          gh api --method POST "repos/$TARGET/git/refs" -f "ref=refs/heads/$EVIDENCE_BRANCH" -f "sha=$sha" --jq .ref
+          gh api --method PUT "repos/$TARGET/contents/docs/media/rviz-reference.png" --input "$RUNNER_TEMP/upload.json" --jq .commit.sha
