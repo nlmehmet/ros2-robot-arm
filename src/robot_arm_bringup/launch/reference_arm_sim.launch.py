@@ -1,0 +1,164 @@
+"""Run the anchored reference arm in the Fortress server."""
+
+from pathlib import Path
+import tempfile
+import xml.etree.ElementTree as ET
+
+from ament_index_python.packages import get_package_prefix, get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, EmitEvent, ExecuteProcess, OpaqueFunction, RegisterEventHandler
+from launch.conditions import IfCondition
+from launch.event_handlers import OnProcessExit, OnShutdown
+from launch.events import Shutdown
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
+import xacro
+import yaml
+
+
+# Keep commanded waypoints inside the model's physical stops.
+HARD_STOP_CLEARANCE_RAD = 0.02
+
+
+def write_controller_config(urdf, template, destination):
+    config = yaml.safe_load(template.read_text())
+    trajectory = config["arm_trajectory_controller"]["ros__parameters"]
+    limits = {joint.attrib["name"]: joint.find("limit") for joint in ET.fromstring(urdf).findall("joint")}
+    trajectory["position_bounds"] = {
+        name: [
+            float(limits[name].attrib["lower"]) + HARD_STOP_CLEARANCE_RAD,
+            float(limits[name].attrib["upper"]) - HARD_STOP_CLEARANCE_RAD,
+        ]
+        for name in trajectory["joints"]
+    }
+    destination.write_text(yaml.safe_dump(config))
+    return trajectory['position_bounds'], limits
+
+
+def generate_launch_description():
+    description = Path(get_package_share_directory("robot_arm_description"))
+    bringup = Path(get_package_share_directory("robot_arm_bringup"))
+    control = Path(get_package_share_directory("robot_arm_control"))
+    plugin = Path(get_package_prefix("gz_ros2_control")) / "lib/libign_ros2_control-system.so"
+    config_directory = tempfile.TemporaryDirectory(prefix="reference-arm-sim-")
+    controller_config = Path(config_directory.name) / "controllers.yaml"
+    urdf = xacro.process_file(
+        str(description / "urdf/reference_arm_sim.urdf.xacro"),
+        mappings={
+            "controller_config": str(controller_config),
+            "control_plugin": str(plugin),
+        },
+    ).toxml()
+    bounds, limits = write_controller_config(urdf, control / "config/reference_arm_sim.yaml", controller_config)
+
+    def start_teleop(context):
+        joint = LaunchConfiguration('joy_joint').perform(context)
+        if joint not in bounds:
+            raise ValueError(f'Unknown joystick joint {joint!r}. Choose from {", ".join(bounds)}')
+        lower, upper = bounds[joint]
+        serial_port = LaunchConfiguration('stm32_joy_port').perform(context)
+        actions = []
+        remappings = [('~/joint_trajectory', '/arm_trajectory_controller/joint_trajectory')]
+        if serial_port:
+            actions.append(Node(
+                package='robot_arm_control', executable='stm32_joystick_bridge',
+                parameters=[{
+                    'port': serial_port,
+                    'baud_rate': ParameterValue(LaunchConfiguration('stm32_joy_baud'), value_type=int),
+                    'axis_0': ParameterValue(LaunchConfiguration('stm32_joy_axis_0'), value_type=int),
+                    'axis_1': ParameterValue(LaunchConfiguration('stm32_joy_axis_1'), value_type=int),
+                    'timeout_ms': ParameterValue(LaunchConfiguration('stm32_joy_timeout_ms'), value_type=int),
+                }],
+                remappings=[('joy', 'stm32_joy')],
+                output='screen',
+            ))
+            remappings.append(('joy', 'stm32_joy'))
+
+        actions.append(Node(
+            package='robot_arm_teleop', executable='sim_joystick',
+            parameters=[{
+                'joint': joint, 'lower_rad': lower, 'upper_rad': upper,
+                'max_rate_rad_s': float(limits[joint].attrib['velocity']),
+                'axis': ParameterValue(LaunchConfiguration('joy_axis'), value_type=int),
+                'deadman_button': ParameterValue(LaunchConfiguration('joy_deadman_button'), value_type=int),
+                'scale_rad_s': ParameterValue(LaunchConfiguration('joy_scale'), value_type=float),
+                'input_timeout_s': ParameterValue(LaunchConfiguration('joy_timeout'), value_type=float),
+            }],
+            remappings=remappings,
+            output='screen',
+        ))
+        return actions
+
+    server = ExecuteProcess(
+        cmd=["ign", "gazebo", "-s", "-r", str(bringup / "worlds/phase2a.sdf")],
+        output="screen",
+    )
+    publisher = Node(
+        package="robot_state_publisher",
+        executable="robot_state_publisher",
+        name="robot_state_publisher",
+        parameters=[{"robot_description": ParameterValue(urdf, value_type=str), "use_sim_time": True}],
+        output="screen",
+    )
+    clock = Node(
+        package="ros_gz_bridge",
+        executable="parameter_bridge",
+        arguments=["/world/phase2a/clock@rosgraph_msgs/msg/Clock[ignition.msgs.Clock"],
+        remappings=[("/world/phase2a/clock", "/clock")],
+        output="screen",
+    )
+    spawn = Node(
+        package="ros_gz_sim", executable="create",
+        arguments=["-world", "phase2a", "-topic", "/robot_description", "-name", "reference_arm", "-x", "2"],
+        output="screen",
+    )
+    controllers = Node(
+        package="controller_manager", executable="spawner",
+        arguments=[
+            "joint_state_broadcaster", "arm_trajectory_controller",
+            "--controller-manager", "/controller_manager",
+            "--controller-manager-timeout", "15",
+        ],
+        output="screen",
+    )
+
+    def continue_or_shutdown(event, context, label, next_action=None):
+        if context.is_shutdown:
+            return []
+        if event.returncode != 0:
+            return [EmitEvent(event=Shutdown(reason=f"{label} exited with {event.returncode}"))]
+        return [next_action] if next_action is not None else []
+
+    def clean_controller_config(_event, _context):
+        config_directory.cleanup()
+        return []
+
+    return LaunchDescription([
+        DeclareLaunchArgument('teleop', default_value='false', description='Enable Fortress joystick input'),
+        DeclareLaunchArgument('joy_joint', default_value='joint_1', description='Joint controlled by the axis'),
+        DeclareLaunchArgument('joy_axis', default_value='0', description='Zero-based axis index'),
+        DeclareLaunchArgument('joy_deadman_button', default_value='0', description='Zero-based button index'),
+        DeclareLaunchArgument('joy_scale', default_value='0.4', description='Full-stick command rate in rad/s'),
+        DeclareLaunchArgument('joy_timeout', default_value='0.25', description='Joy receipt timeout in seconds'),
+        DeclareLaunchArgument('stm32_joy_port', default_value='', description='Optional STM32 joystick serial device'),
+        DeclareLaunchArgument('stm32_joy_baud', default_value='115200', description='STM32 joystick baud rate'),
+        DeclareLaunchArgument('stm32_joy_axis_0', default_value='1', description='Joy axis 0 from signed STM32 axis 1 or 2'),
+        DeclareLaunchArgument('stm32_joy_axis_1', default_value='2', description='Joy axis 1 from signed STM32 axis 1 or 2'),
+        DeclareLaunchArgument('stm32_joy_timeout_ms', default_value='250', description='STM32 sample timeout in milliseconds'),
+        RegisterEventHandler(OnShutdown(on_shutdown=clean_controller_config)),
+        RegisterEventHandler(OnProcessExit(
+            target_action=server,
+            on_exit=[EmitEvent(event=Shutdown(reason="Gazebo server exited"))],
+        )),
+        RegisterEventHandler(OnProcessExit(
+            target_action=spawn,
+            on_exit=lambda event, context: continue_or_shutdown(event, context, "Robot spawn", controllers),
+        )),
+        RegisterEventHandler(OnProcessExit(
+            target_action=controllers,
+            on_exit=lambda event, context: continue_or_shutdown(event, context, "Controller spawner"),
+        )),
+        publisher, clock, server, spawn,
+        OpaqueFunction(function=start_teleop, condition=IfCondition(LaunchConfiguration('teleop'))),
+    ])
