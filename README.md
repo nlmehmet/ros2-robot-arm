@@ -1,8 +1,41 @@
 # ROS 2 Robot Arm
 
-A modular starting point for a six-DOF robotic arm. Target: **Ubuntu 22.04 LTS, ROS 2 Humble, Gazebo Fortress (Gazebo Sim 6), Python 3.10, C++17, colcon, and ament**.
+An incremental robotics engineering project for a six-degree-of-freedom reference arm, targeting **Ubuntu 22.04, ROS 2 Humble, Gazebo Fortress, Python 3.10 and C++17**.
 
-This repository currently contains package skeletons and offline validation only. Robot geometry, simulation, controllers, joystick nodes, and STM32 communication will be implemented in later phases.
+The project separates robot description, simulation bringup, control, joystick teleoperation and STM32 transport experiments. This default branch is the Phase 0 workspace scaffold; subsequent implementations are available in the development branches below. They have not been merged into this branch.
+
+## Development highlights
+
+| Area | Implementation / evidence |
+| --- | --- |
+| Robot model | [Six-joint reference Xacro and RViz configuration](https://github.com/nlmehmet/ros2-robot-arm/tree/feat/reference-6dof-description) |
+| Simulation | [Headless Fortress and controller integration](https://github.com/nlmehmet/ros2-robot-arm/tree/feat/phase2b-gazebo-control) |
+| Motion validation | [Trajectory, rejection, cancellation and recovery checks](https://github.com/nlmehmet/ros2-robot-arm/blob/feat/phase3-motion-fault-tests/docs/phase3_motion_tests.md) |
+| Joystick | [Simulation-only teleoperation with deadman and timeout handling](https://github.com/nlmehmet/ros2-robot-arm/blob/feat/phase4-sim-joystick/docs/phase4_sim_joystick.md) |
+| Embedded transport | [STM32 host-side mock, heartbeat supervision and buffered transport](https://github.com/nlmehmet/ros2-robot-arm/blob/feat/phase5-stm32-buffered-transport/docs/stm32_mock.md) |
+
+For the most advanced inspected development snapshot, see [Phase 5 buffered transport](https://github.com/nlmehmet/ros2-robot-arm/tree/feat/phase5-stm32-buffered-transport). Its transport harness uses fixed-size buffers and host-side packet fixtures, not a validated physical motor-control link.
+
+## Architecture at a glance
+
+```mermaid
+flowchart LR
+    J["Joy input"] --> T["Simulation teleop"]
+    T --> C["ROS 2 trajectory controller"]
+    D["URDF / Xacro"] --> G["Gazebo Fortress"]
+    C --> G
+    G --> F["Joint feedback"]
+    F --> T
+    subgraph H["Separate Phase 5 host experiment"]
+      P["Probe / heartbeat"] --> B["Buffered transport"]
+    end
+```
+
+The diagram describes development-branch components, not executable functionality on this scaffold branch. The reference geometry is illustrative; measured geometry, physical actuation and end-to-end hardware validation are not established by the published evidence.
+
+## Default branch: Phase 0 scaffold
+
+The following instructions apply to this branch. For simulation and joystick launch commands, consult the linked development-branch guides.
 
 ## Workspace
 
