@@ -2,6 +2,8 @@
 
 from binascii import crc_hqx
 from contextlib import ExitStack, contextmanager
+import json
+import math
 import os
 from pathlib import Path
 import pty
@@ -13,6 +15,7 @@ import time
 
 import rclpy
 from rclpy.qos import qos_profile_sensor_data
+from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import Joy
 from std_srvs.srv import Trigger
 from trajectory_msgs.msg import JointTrajectory
@@ -53,12 +56,68 @@ def validate(path, first_master, unplug):
         rearm = node.create_client(Trigger, '/stm32_joystick_bridge/rearm')
         require(rearm.wait_for_service(timeout_sec=5), 'Rearm service unavailable')
 
+        # Diagnose the same graph symptoms observed on the Oracle host. This is
+        # a clean hosted simulation, not a claim about the live ARM64 VM.
+        clock_stamps = []
+        node.create_subscription(Clock, '/clock',
+                                 lambda m: clock_stamps.append(m.clock.sec * 10**9 + m.clock.nanosec),
+                                 qos_profile_sensor_data)
+        initial_state = read_state().header.stamp
+        initial_stamp = initial_state.sec * 10**9 + initial_state.nanosec
+
+        def graph_snapshot():
+            names = [ns.rstrip('/') + '/' + name
+                     for name, ns in node.get_node_names_and_namespaces()]
+            return {
+                'bridge_nodes': names.count('/stm32_joystick_bridge'),
+                'teleop_nodes': names.count('/sim_joystick'),
+                'controller_managers': names.count('/controller_manager'),
+                'joy_publishers': node.count_publishers('/stm32_joy'),
+                'joy_subscribers': [x.node_name for x in node.get_subscriptions_info_by_topic('/stm32_joy')],
+                'joint_state_publishers': node.count_publishers('/joint_states'),
+                'clock_publishers': node.count_publishers('/clock'),
+                'trajectory_subscribers': node.count_subscribers('/arm_trajectory_controller/joint_trajectory'),
+            }
+
+        def ready():
+            g = graph_snapshot()
+            state = read_state().header.stamp
+            return (g['bridge_nodes'] == g['teleop_nodes'] == g['controller_managers'] == 1
+                    and g['joy_publishers'] == g['joint_state_publishers'] == g['clock_publishers'] == 1
+                    and g['joy_subscribers'].count('sim_joystick') == 1
+                    and g['trajectory_subscribers'] >= 1
+                    and len(clock_stamps) >= 2 and clock_stamps[-1] > clock_stamps[0]
+                    and state.sec * 10**9 + state.nanosec > initial_stamp)
+
+        try:
+            wait_for_state(node, ready)
+        finally:
+            print(f'Oracle readiness graph: {graph_snapshot()}; clock samples={len(clock_stamps)}',
+                  flush=True)
+        print('PASS unique bridge, teleop and manager; topic routing and advancing feedback',
+              flush=True)
+
         def request_rearm():
             return wait_future(node, rearm.call_async(Trigger.Request()), 3).success
 
         def position():
             state = read_state()
             return state.position[state.name.index('joint_6')]
+
+        # Optional CI evidence: record actual joint feedback, never generated samples.
+        trace = []
+        def record_feedback():
+            if os.environ.get('ROBOT_ARM_CAPTURE_TRACE') != '1':
+                return
+            msg = read_state()
+            stamp = msg.header.stamp.sec * 10**9 + msg.header.stamp.nanosec
+            if trace and stamp - trace[-1][0] < 50_000_000:
+                return
+            values = dict(zip(msg.name, msg.position))
+            row = [stamp] + [round(values[f'joint_{i}'], 6) for i in range(1, 7)]
+            require(all(math.isfinite(v) for v in row), 'Nonfinite captured feedback')
+            if len(trace) < 500:
+                trace.append(row)
 
         def observe(seconds, send=None):
             deadline = time.monotonic() + seconds
@@ -69,6 +128,7 @@ def validate(path, first_master, unplug):
                     send()
                     next_send = now + 0.025
                 rclpy.spin_once(node, timeout_sec=0.005)
+                record_feedback()
 
         sequence = 0x7e7d
 
@@ -144,6 +204,17 @@ def validate(path, first_master, unplug):
             observe(0.10, lambda: send_sample(second_master))
             observe(0.30, lambda: send_sample(second_master, 2))
             require(len(commands) > count, 'Rearmed replacement PTY did not resume motion')
+        if os.environ.get('ROBOT_ARM_CAPTURE_TRACE') == '1':
+            require(len(trace) >= 10, 'Insufficient real simulation feedback samples')
+            origin = trace[0][0]
+            samples = [[round((r[0] - origin) / 1e9, 6)] + r[1:] for r in trace]
+            require(max(r[6] for r in samples) - min(r[6] for r in samples) > 0.025,
+                    'Trace does not contain measured joint motion')
+            print('DEMO_TRACE_JSON ' + json.dumps({
+                'source': 'Gazebo Fortress /joint_states during virtual STM32 regression',
+                'columns': ['time_s'] + [f'joint_{i}_rad' for i in range(1, 7)],
+                'samples': samples,
+            }, separators=(',', ':')), flush=True)
         print('PASS fragmented STM32 frames, Joy mapping, simulation motion, timeout and hangup rearm',
               flush=True)
 
