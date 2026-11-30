@@ -1,0 +1,43 @@
+name: STM32 and workspace validation
+on:
+  push:
+    branches: ['ci/stm32-offline-validation', 'feat/phase5-stm32-serial-transport']
+  pull_request:
+    branches: ['feat/phase5-stm32-serial-transport']
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Structural and Xacro checks
+        run: |
+          python3 -m venv "$RUNNER_TEMP/arm-tests"
+          source "$RUNNER_TEMP/arm-tests/bin/activate"
+          python -m pip install catkin_pkg xacro
+          command -v xacro
+          python -B -m unittest discover -s tests -v
+      - name: Host firmware and codec checks
+        run: make -C firmware/stm32_joystick test BUILD="$RUNNER_TEMP/firmware-host"
+  cross-build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi libnewlib-dev
+          arm-none-eabi-gcc --version
+      - name: Fetch pinned libopencm3 and cross-compile
+        run: |
+          git clone https://github.com/libopencm3/libopencm3.git "$RUNNER_TEMP/libopencm3"
+          git -C "$RUNNER_TEMP/libopencm3" checkout --detach a3977e14519e4cff8d1feb96445655465797908b
+          make -C firmware/stm32_joystick -j2 all OPENCM3="$RUNNER_TEMP/libopencm3" BUILD="$RUNNER_TEMP/firmware"
+          sha256sum "$RUNNER_TEMP"/firmware/stm32_joystick.{elf,hex,bin}

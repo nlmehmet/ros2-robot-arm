@@ -2,7 +2,7 @@
 
 A modular starting point for a six-DOF robotic arm. Target: **Ubuntu 22.04 LTS, ROS 2 Humble, Gazebo Fortress (Gazebo Sim 6), Python 3.10, C++17, colcon, and ament**.
 
-The workspace includes an illustrative six-joint Xacro reference arm, headless Fortress simulation, and automated motion and fault tests. Phase 4 adds opt-in [simulation joystick control](docs/phase4_sim_joystick.md).
+The workspace includes an illustrative six-joint Xacro reference arm, headless Fortress simulation, and automated motion and fault tests. Phase 4 adds opt-in [simulation joystick control](docs/phase4_sim_joystick.md). Phase 5 adds an input-only STM32 joystick firmware, serial bridge and host transport tests; the serial bridge drives only the reference simulation. See the [firmware guide](docs/stm32_joystick_firmware.md), [joystick protocol](docs/stm32_joystick_protocol.md) and [host transport validation](docs/stm32_mock.md).
 
 ## Workspace
 
@@ -71,3 +71,7 @@ See the [reference arm launch guide](src/robot_arm_bringup/launch/README.md) for
 Phase 1B was built and tested on Ubuntu 22.04 with ROS 2 Humble. Both headless launch modes passed TF and launch shutdown checks. Interactive RViz rendering remains to be verified for the full Phase 1 gate.
 
 Package maintainer contact is provisional. Confirm contact details and the proposed Apache-2.0 license metadata before distribution.
+
+## Automated firmware and workspace checks
+
+The GitHub-hosted validation workflow runs structural Python checks with the package parser and Xacro available, and the C/C++ host firmware test. A separate job cross-compiles the firmware against the pinned libopencm3 revision and prints artifact hashes. No physical board or motor actuation is involved. ROS simulation integration, USB enumeration and hardware acceptance remain separate checks.
