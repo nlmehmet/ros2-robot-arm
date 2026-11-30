@@ -3,7 +3,7 @@ on:
   push:
     branches: [ci/ros-humble-simulation-validation]
   pull_request:
-    branches: [ci/stm32-offline-validation]
+    branches: [ci/stm32-offline-validation, ci/ros-humble-simulation-validation]
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,6 +45,7 @@ jobs:
           python3 -m unittest discover -s tests -v
           colcon build --base-paths src --symlink-install --parallel-workers 2 --event-handlers console_direct+
       - name: Headless motion and virtual serial integration
+        if: github.base_ref != 'ci/ros-humble-simulation-validation'
         run: |
           set -eo pipefail
           source /opt/ros/humble/setup.bash
@@ -52,6 +53,29 @@ jobs:
           export CTEST_PARALLEL_LEVEL=1
           colcon test --base-paths src --executor sequential --event-handlers console_direct+
           colcon test-result --verbose
+      - name: Focused Oracle-readiness graph and STM32 simulation regression
+        if: github.base_ref == 'ci/ros-humble-simulation-validation'
+        run: |
+          set -eo pipefail
+          source /opt/ros/humble/setup.bash
+          source install/setup.bash
+          export CTEST_PARALLEL_LEVEL=1
+          colcon test --packages-select robot_arm_bringup --executor sequential --event-handlers console_direct+ --ctest-args -R '^stm32_joystick_bridge        if: always()
+        run: |
+          if [ -d build ]; then
+            source /opt/ros/humble/setup.bash
+            colcon test-result --verbose
+          fi
+
+          colcon test-result --verbose
+          python3 - <<'PY'
+          import pathlib
+          import xml.etree.ElementTree as ET
+          root = pathlib.Path('build/robot_arm_bringup')
+          files = list(root.rglob('*stm32_joystick_bridge*.xml'))
+          if not files or not any(int(ET.parse(p).getroot().get('tests', '0')) > 0 or ET.parse(p).find('.//testcase') is not None for p in files):
+              raise SystemExit('No executed STM32 joystick test evidence found')
+          PY
       - name: Test result summary
         if: always()
         run: |
