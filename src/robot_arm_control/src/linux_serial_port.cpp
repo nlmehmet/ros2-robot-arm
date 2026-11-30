@@ -3,6 +3,7 @@
 #include <cerrno>
 #include <fcntl.h>
 #include <poll.h>
+#include <sys/file.h>
 #include <unistd.h>
 #include <utility>
 
@@ -36,7 +37,7 @@ bool LinuxSerialPort::connect()
   }
 
   termios settings{};
-  if (tcgetattr(fd_, &settings) != 0) {
+  if (flock(fd_, LOCK_EX | LOCK_NB) != 0 || tcgetattr(fd_, &settings) != 0) {
     disconnect();
     return false;
   }

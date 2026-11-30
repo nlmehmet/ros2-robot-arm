@@ -136,6 +136,8 @@ void check_stream()
   check(!serial.connected() && !serial.send(request_one) && !serial.receive(),
     "Serial transport did not start disconnected");
   check(serial.connect() && serial.connected() && !serial.receive(), "Serial open failed");
+  mock::LinuxSerialTransport competing_reader(pty.path);
+  check(!competing_reader.connect(), "A second reader opened the same serial device");
 
   next_write = WriteResult::short_write;
   check(serial.send(request_one), "Short write rejected the frame");
@@ -162,6 +164,8 @@ void check_stream()
   next_write = WriteResult::would_block;
   check(serial.send(reply_one), "Transport did not queue an unwritable frame");
   serial.disconnect();
+  check(competing_reader.connect(), "Closing the serial device did not release ownership");
+  competing_reader.disconnect();
   check(serial.connect() && !serial.receive() && serial.send(request_one),
     "Reconnect retained a queued write");
   pty.read_bytes(actual, 0, actual.size());

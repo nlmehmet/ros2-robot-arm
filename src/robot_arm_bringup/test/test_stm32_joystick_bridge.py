@@ -13,6 +13,7 @@ import time
 
 import rclpy
 from rclpy.qos import qos_profile_sensor_data
+from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import Joy
 from std_srvs.srv import Trigger
 from trajectory_msgs.msg import JointTrajectory
@@ -43,8 +44,56 @@ def frame(sequence, buttons=0, corrupt=False):
     return b'\x7e' + escaped.replace(b'\x7e', b'\x7d\x5e') + b'\x7e'
 
 
+def verify_graph(node, read_state):
+    def nanoseconds(stamp):
+        return stamp.sec * 10**9 + stamp.nanosec
+
+    clock = []
+    subscription = node.create_subscription(
+        Clock, '/clock', lambda message: clock.append(nanoseconds(message.clock)),
+        qos_profile_sensor_data,
+    )
+    initial_state = nanoseconds(read_state().header.stamp)
+    graph = {}
+
+    def ready():
+        graph.update(
+            nodes=sorted(name for name, ns in node.get_node_names_and_namespaces() if ns == '/'),
+            joy_publishers=node.count_publishers('/stm32_joy'),
+            joy_subscribers=sorted(
+                entry.node_name for entry in node.get_subscriptions_info_by_topic('/stm32_joy')
+                if entry.node_namespace == '/'
+            ),
+            state_publishers=node.count_publishers('/joint_states'),
+            clock_publishers=node.count_publishers('/clock'),
+            trajectory_subscribers=sorted(
+                entry.node_name for entry in node.get_subscriptions_info_by_topic(
+                    '/arm_trajectory_controller/joint_trajectory'
+                ) if entry.node_namespace == '/'
+            ),
+        )
+        return (
+            all(graph['nodes'].count(name) == 1 for name in
+                ('stm32_joystick_bridge', 'sim_joystick', 'controller_manager'))
+            and graph['joy_publishers'] == graph['state_publishers'] == graph['clock_publishers'] == 1
+            and graph['joy_subscribers'].count('sim_joystick') == 1
+            and graph['trajectory_subscribers'].count('arm_trajectory_controller') == 1
+            and len(clock) >= 2 and clock[-1] > clock[0]
+            and nanoseconds(read_state().header.stamp) > initial_state
+        )
+
+    try:
+        wait_for_state(node, ready)
+    finally:
+        node.destroy_subscription(subscription)
+        print(f'Graph: {graph}; clock={clock[:1]} -> {clock[-1:]}; '
+              f'joint state={initial_state} -> {nanoseconds(read_state().header.stamp)}', flush=True)
+    print('PASS unique simulation graph, STM32 topic routing and advancing feedback', flush=True)
+
+
 def validate(path, first_master, unplug):
     with trajectory_session() as (node, _, read_state):
+        verify_graph(node, read_state)
         joys = []
         commands = []
         node.create_subscription(Joy, '/stm32_joy', joys.append, qos_profile_sensor_data)

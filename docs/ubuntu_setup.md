@@ -51,11 +51,11 @@ Open a fresh Bash shell and change to the existing checkout root (the directory 
 source /opt/ros/humble/setup.bash
 workspace_root="$(pwd -P)"
 test -d src && test -f tests/test_workspace.py
-rosdep install --from-paths src --ignore-src --rosdistro humble -r -y
-rosdep check --from-paths src --ignore-src --rosdistro humble
+rosdep install --from-paths src --ignore-src --rosdistro humble --skip-keys ament_python -r -y
+rosdep check --from-paths src --ignore-src --rosdistro humble --skip-keys ament_python
 ```
 
-Both rosdep commands must succeed. Internal `robot_arm_*` dependencies are provided by this checkout; `--ignore-src` prevents installing them from apt. External runtime dependencies include xacro, robot_state_publisher, joint_state_publisher, ros2launch, launch/launch_ros, ros2_control controller packages, rclpy, sensor_msgs, trajectory_msgs, and setuptools. The interfaces scaffold reserves rosidl generator/runtime dependencies but does not yet generate interfaces. C++ library and export dependencies must be added when a library is introduced.
+Both rosdep commands must succeed. Internal `robot_arm_*` dependencies are provided by this checkout. The `ament_python` build type is supplied by the colcon and setuptools tooling installed above. External runtime dependencies include xacro, robot_state_publisher, joint_state_publisher, ros2launch, launch/launch_ros, ros2_control controller packages, rclpy, sensor_msgs, trajectory_msgs, and setuptools. The interfaces scaffold reserves rosidl generator/runtime dependencies but does not yet generate interfaces. C++ library and export dependencies must be added when a library is introduced.
 
 ## 3. Validate manifests and build
 
@@ -138,14 +138,15 @@ Run the root Python suite explicitly: it is not registered as a per-package colc
 Only when starting the simulation phase:
 
 ```bash
-apt-cache policy ros-humble-ros-gz ros-humble-ign-ros2-control
-sudo apt install ros-humble-ros-gz ros-humble-ign-ros2-control
+apt-cache policy ros-humble-ros-gz ros-humble-ign-ros2-control ros-humble-ros2controlcli
+sudo apt install ros-humble-ros-gz ros-humble-ign-ros2-control ros-humble-ros2controlcli
 ign gazebo --versions
+ros2 control -h
 ```
 
 Target **Gazebo Fortress (Gazebo Sim 6)** with **ROS 2 Humble**. Check that apt reports an installable Candidate for both packages before installation. The Humble/Fortress ros2_control integration uses the historical `ign_ros2_control` name; Fortress also uses the `ign gazebo` CLI. Do not replace these with packages for a newer ROS distribution or an incompatible Gazebo release. The plugin creates the simulation controller manager inside Gazebo; do not additionally launch ros2_control_node for the same simulated robot. Joystick drivers, device access, STM32 tooling, and physical hardware validation belong to later phases.
 
-Require a reported Gazebo Sim major version of 6. If a package has no Candidate, check the configured Humble apt repository and architecture. Verify package candidates and simulator commands on the target Ubuntu host when starting Phase 2. [Humble/Gazebo pairing guide](https://gazebosim.org/docs/fortress/ros_installation/) · [Humble control integration source](https://github.com/ros-controls/gz_ros2_control/tree/humble)
+Require a reported Gazebo Sim major version of 6. The `ros2controlcli` package supplies the `ros2 control` command for operator diagnostics. If a package has no Candidate, check the configured Humble apt repository and architecture. See the [Oracle simulation runbook](oracle_simulation.md) for startup and acceptance checks. [Humble/Gazebo pairing guide](https://gazebosim.org/docs/fortress/ros_installation/) · [Humble control integration source](https://github.com/ros-controls/gz_ros2_control/tree/humble)
 
 Future bringup must bridge the simulation clock through ros_gz_bridge, set `use_sim_time` on simulation consumers, spawn the robot through ros_gz_sim, and load controllers through the plugin-owned manager. Installing dependencies or querying a simulator version does not validate these runtime behaviors.
 
