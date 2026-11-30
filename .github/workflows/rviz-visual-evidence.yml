@@ -1,0 +1,82 @@
+name: RViz reference model visual evidence
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/rviz-visual-evidence.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rviz:
+    runs-on: ubuntu-22.04
+    container: ros:humble-ros-base-jammy
+    timeout-minutes: 15
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      ROS_DOMAIN_ID: '74'
+      ROS_LOCALHOST_ONLY: '1'
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      QT_X11_NO_MITSHM: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install ROS visualization dependencies
+        shell: bash
+        run: |
+          set -eo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends ros-humble-rviz2 ros-humble-xacro ros-humble-robot-state-publisher ros-humble-joint-state-publisher xvfb xauth xdotool imagemagick libgl1-mesa-dri
+      - name: Render actual ROS robot model in RViz
+        shell: bash
+        run: |
+          set -eo pipefail
+          source /opt/ros/humble/setup.bash
+          mkdir -p "$RUNNER_TEMP/rviz-proof"
+          ros2 run xacro xacro src/robot_arm_description/urdf/reference_arm.urdf.xacro > "$RUNNER_TEMP/rviz-proof/reference.urdf"
+          cp src/robot_arm_description/rviz/reference_arm.rviz "$RUNNER_TEMP/rviz-proof/reference.rviz"
+          # Use an orbit view centered on the illustrative upright model.
+          cat >> "$RUNNER_TEMP/rviz-proof/reference.rviz" <<'YAML'
+            Views:
+              Current:
+                Class: rviz_default_plugins/Orbit
+                Distance: 2.5
+                Focal Point:
+                  X: 0
+                  Y: 0
+                  Z: 0.65
+                Pitch: 0.35
+                Yaw: 0.85
+          Window Geometry:
+            Width: 1280
+            Height: 800
+          YAML
+          Xvfb :99 -screen 0 1280x800x24 -nolisten tcp > "$RUNNER_TEMP/xvfb.log" 2>&1 &
+          xvfb_pid=$!
+          export DISPLAY=:99
+          ros2 run robot_state_publisher robot_state_publisher "$RUNNER_TEMP/rviz-proof/reference.urdf" > "$RUNNER_TEMP/rsp.log" 2>&1 &
+          rsp_pid=$!
+          ros2 run joint_state_publisher joint_state_publisher > "$RUNNER_TEMP/jsp.log" 2>&1 &
+          jsp_pid=$!
+          rviz2 -d "$RUNNER_TEMP/rviz-proof/reference.rviz" > "$RUNNER_TEMP/rviz.log" 2>&1 &
+          rviz_pid=$!
+          trap 'kill "$rviz_pid" "$jsp_pid" "$rsp_pid" "$xvfb_pid" 2>/dev/null || true' EXIT
+          timeout 30s ros2 topic echo --once /joint_states > "$RUNNER_TEMP/rviz-proof/joint-states.txt"
+          grep -q joint_6 "$RUNNER_TEMP/rviz-proof/joint-states.txt"
+          wid="$(timeout 30s xdotool search --sync --onlyvisible --name 'RViz' | head -n1)"
+          test -n "$wid"
+          xdotool windowmove "$wid" 0 0
+          xdotool windowsize "$wid" 1280 800
+          sleep 5
+          kill -0 "$rviz_pid"
+          import -window "$wid" "$RUNNER_TEMP/rviz-proof/rviz-reference.png"
+          test "$(stat -c %s "$RUNNER_TEMP/rviz-proof/rviz-reference.png")" -gt 10000
+          identify "$RUNNER_TEMP/rviz-proof/rviz-reference.png"
+          echo "RVIZ_CAPTURE_COMPLETE; static reference model, not physical hardware or Gazebo GUI motion"
+      - name: Upload actual RViz screenshot
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rviz-reference-visual-evidence
+          path: ${{ runner.temp }}/rviz-proof/rviz-reference.png
+          if-no-files-found: error
+          retention-days: 14
