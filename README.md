@@ -1,53 +1,30 @@
 # ROS 2 Robot Arm
 
-An incremental robotics engineering project for a six-degree-of-freedom reference arm, targeting **Ubuntu 22.04, ROS 2 Humble, Gazebo Fortress, Python 3.10 and C++17**.
+A six-DOF educational robotics engineering workspace with simulation, guarded trajectory control and STM32 input integration. Target: **Ubuntu 22.04 LTS, ROS 2 Humble, Gazebo Fortress (Gazebo Sim 6), Python 3.10, C++17, colcon, and ament**.
 
-The project separates robot description, simulation bringup, control, joystick teleoperation and STM32 transport experiments. This default branch is the Phase 0 workspace scaffold; subsequent implementations are available in the development branches below. They have not been merged into this branch.
+The workspace includes an illustrative six-joint Xacro reference arm, headless Fortress simulation, and automated motion and fault tests. Phase 4 adds opt-in [simulation joystick control](docs/phase4_sim_joystick.md). Phase 5 adds an input-only STM32 joystick firmware, serial bridge and host transport tests; the serial bridge drives only the reference simulation. See the [firmware guide](docs/stm32_joystick_firmware.md), [joystick protocol](docs/stm32_joystick_protocol.md) and [host transport validation](docs/stm32_mock.md).
 
-## Development highlights
+## Evidence and quick start
 
-| Area | Implementation / evidence |
+| Check | Evidence |
 | --- | --- |
-| Robot model | [Six-joint reference Xacro and RViz configuration](https://github.com/nlmehmet/ros2-robot-arm/tree/feat/reference-6dof-description) |
-| Simulation | [Headless Fortress and controller integration](https://github.com/nlmehmet/ros2-robot-arm/tree/feat/phase2b-gazebo-control) |
-| Motion validation | [Trajectory, rejection, cancellation and recovery checks](https://github.com/nlmehmet/ros2-robot-arm/blob/feat/phase3-motion-fault-tests/docs/phase3_motion_tests.md) |
-| Joystick | [Simulation-only teleoperation with deadman and timeout handling](https://github.com/nlmehmet/ros2-robot-arm/blob/feat/phase4-sim-joystick/docs/phase4_sim_joystick.md) |
-| Embedded transport | [STM32 host-side mock, heartbeat supervision and buffered transport](https://github.com/nlmehmet/ros2-robot-arm/blob/feat/phase5-stm32-buffered-transport/docs/stm32_mock.md) |
+| Hosted ROS Humble / Fortress headless simulation and virtual STM32 serial | [Successful run 46379612195](https://github.com/nlmehmet/ros2-robot-arm/actions/runs/46379612195) on the earlier simulation checkpoint |
+| STM32 firmware host tests and cross-build | [Successful run 46375567465](https://github.com/nlmehmet/ros2-robot-arm/actions/runs/46375567465) |
+| Operator shell and browser codec checks | [Successful run 46381987356](https://github.com/nlmehmet/ros2-robot-arm/actions/runs/46381987356) |
 
-For the most advanced inspected development snapshot, see [Phase 5 buffered transport](https://github.com/nlmehmet/ros2-robot-arm/tree/feat/phase5-stm32-buffered-transport). Its transport harness uses fixed-size buffers and host-side packet fixtures, not a validated physical motor-control link.
-
-## Architecture at a glance
-
-```mermaid
-flowchart LR
-    J["Joy input"] --> T["Simulation teleop"]
-    T --> C["ROS 2 trajectory controller"]
-    D["URDF / Xacro"] --> G["Gazebo Fortress"]
-    C --> G
-    G --> F["Joint feedback"]
-    F --> T
-    subgraph H["Separate Phase 5 host experiment"]
-      P["Probe / heartbeat"] --> B["Buffered transport"]
-    end
-```
-
-The diagram describes development-branch components, not executable functionality on this scaffold branch. The reference geometry is illustrative; measured geometry, physical actuation and end-to-end hardware validation are not established by the published evidence.
-
-## Default branch: Phase 0 scaffold
-
-The following instructions apply to this branch. For simulation and joystick launch commands, consult the linked development-branch guides.
+The integrated candidate requires its own CI pass. This is a simulation-only project: no physical actuator acceptance, measured robot geometry, or verified Oracle ARM64/Windows USB relay is claimed. See [operator guide](docs/operator_tools.md) for simulation commands and diagnostics. Run the foreground simulation only after the documented dependencies and build are ready.
 
 ## Workspace
 
 The repository root is the colcon workspace. `src/` contains:
 
-- `robot_arm_description` — ament_cmake; future URDF/Xacro, meshes, and RViz assets.
-- `robot_arm_bringup` — ament_cmake; future launch composition and environment configuration.
-- `robot_arm_control` — ament_cmake; future controller configuration and C++ hardware plugin.
-- `robot_arm_teleop` — ament_python; future joystick command translation.
+- `robot_arm_description` — ament_cmake package with the illustrative six-joint Xacro model and its RViz configuration. Measured geometry and meshes are planned.
+- `robot_arm_bringup` — ament_cmake; reference arm launch composition and environment configuration.
+- `robot_arm_control` — ament_cmake; simulation trajectory controller, input bridge and host transport tests; no physical actuator backend.
+- `robot_arm_teleop` — ament_python; joystick command translation for the reference arm simulation.
 - `robot_arm_interfaces` — ament_cmake; reserved message/service/action contracts, with no generated interfaces yet.
 
-See [architecture](docs/architecture.md), [development phases](docs/development_plan.md), [Ubuntu installation and validation](docs/ubuntu_setup.md), and [engineering rules](AGENTS.md).
+See [architecture](docs/architecture.md), [development phases](docs/development_plan.md), [reference model](docs/reference_robot_model.md), [Ubuntu installation and validation](docs/ubuntu_setup.md), and [engineering rules](AGENTS.md).
 
 ## Offline validation
 
@@ -57,7 +34,7 @@ From the repository root, with Python 3 installed:
 python3 -m unittest discover -s tests -v
 ```
 
-These tests validate package metadata, local dependency boundaries, install rules, and Python packaging without downloading dependencies. They do not replace a ROS build.
+These tests validate package metadata, local dependency boundaries, install rules, Python packaging, and the reference model's structure. A Xacro expansion test runs only if xacro is available. They do not replace a ROS build.
 
 ## Target machine setup
 
@@ -89,7 +66,7 @@ colcon test --event-handlers console_direct+
 colcon test-result --verbose
 ```
 
-All five packages must build and resolve from this workspace's install directory. The scaffold has no ROS runtime tests yet; `colcon test` may report zero tests. The root structural suite is run separately and must execute nonzero tests.
+All five packages must build and resolve from this workspace's install directory. Colcon exercises the installed headless TF and Fortress launches, including trajectory faults and synthetic joystick input. Run the root structural suite separately.
 
 For phase 2, install the simulator integration separately:
 
@@ -97,10 +74,14 @@ For phase 2, install the simulator integration separately:
 sudo apt install ros-humble-ros-gz ros-humble-ign-ros2-control
 ```
 
-There is no launch command at this stage. Fortress is the Gazebo Sim generation paired with ROS 2 Humble; Humble-era integration packages and APIs may retain Ignition/`ign` names. See the Ubuntu guide for package availability checks before installing. Joystick drivers, STM32 toolchains, physical devices, and GUI tools are not required for phase 0.
+See the [reference arm launch guide](src/robot_arm_bringup/launch/README.md) for Phase 1B bringup. Fortress is the Gazebo Sim generation paired with ROS 2 Humble; Humble-era integration packages and APIs may retain Ignition/`ign` names. See the Ubuntu guide for package availability checks before installing. Joystick drivers, STM32 toolchains, physical devices, and GUI tools are not required for phase 0.
 
 ## Validation limitations
 
-The initial scaffold was checked offline in a Debian environment without ROS 2 or colcon. A Humble build, Gazebo startup, and controller behavior have not been validated there. Run the target-machine checks above before treating the ROS workspace as build-verified.
+Phase 1B was built and tested on Ubuntu 22.04 with ROS 2 Humble. Both headless launch modes passed TF and launch shutdown checks. Interactive RViz rendering remains to be verified for the full Phase 1 gate.
 
 Package maintainer contact is provisional. Confirm contact details and the proposed Apache-2.0 license metadata before distribution.
+
+## Automated firmware and workspace checks
+
+The GitHub-hosted validation workflow runs structural Python checks with the package parser and Xacro available, and the C/C++ host firmware test. A separate job cross-compiles the firmware against the pinned libopencm3 revision and prints artifact hashes. No physical board or motor actuation is involved. Physical USB enumeration and hardware acceptance remain separate checks.

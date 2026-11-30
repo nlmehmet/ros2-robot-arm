@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>STM32 Joystick — Yerel Teşhis</title>
+<style>
+*{box-sizing:border-box}body{font:16px system-ui,sans-serif;background:#101820;color:#e7f1f2;margin:0;padding:24px}main{max-width:760px;margin:auto}h1{font-size:28px;margin:0 0 8px}p{color:#afc3cc;line-height:1.5}section{background:#182832;border:1px solid #304651;border-radius:14px;padding:18px;margin:14px 0}button{background:#b8f2d0;color:#122821;border:0;padding:12px 18px;border-radius:8px;font-weight:700;margin:4px;cursor:pointer}button:disabled{opacity:.45;cursor:default}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}.metric{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}small{color:#afc3cc}.ok{color:#b8f2d0}.bad{color:#ffb3a5}svg{max-width:260px;width:100%;display:block;margin:auto}#log{overflow-wrap:anywhere}
+</style>
+<main>
+<h1>STM32 · Yerel joystick teşhisi</h1><p>USB verisini doğrudan oku. İnternet, Oracle VM veya ROS 2 gerekmez. Bu araç motor komutu göndermez; robot simülasyonu değildir.</p>
+<section><button id="connect">USB seri porta bağlan</button><button id="disconnect" disabled>Bağlantıyı kapat</button><p id="status" role="status">Bağlı değil</p><small id="selftest"></small></section>
+<section class="grid"><div><small>X ekseni</small><div class="metric" id="x">—</div></div><div><small>Y ekseni</small><div class="metric" id="y">—</div></div><div><small>Düğme 0</small><div class="metric" id="button">—</div></div><div><small>Son sıra numarası</small><div class="metric" id="seq">—</div></div></section>
+<section><svg viewBox="0 0 240 240" aria-label="Joystick eksenleri"><rect x="10" y="10" width="220" height="220" rx="12" fill="#101820" stroke="#54707b"/><path d="M120 10 V230 M10 120 H230" stroke="#54707b"/><circle cx="120" cy="120" r="11" fill="#b8f2d0" id="dot" visibility="hidden"/></svg></section>
+<section class="grid"><div><small>Geçerli kare</small><div class="metric" id="good">0</div></div><div><small>Bozuk kare</small><div class="metric" id="bad">0</div></div><div><small>Eski/tekrar</small><div class="metric" id="old">0</div></div><div><small>Son kare yaşı</small><div class="metric" id="age">—</div></div></section>
+<p id="log">Chrome veya Edge kullan. COM portunu başka bir programdan kapat. Joystick merkezde ve düğme bırakılmışken kartı başlat.</p>
+</main>
+<script>
+'use strict';
+function crc16(bytes){let crc=65535;for(const b of bytes){crc^=b<<8;for(let i=0;i<8;i++)crc=((crc<<1)^((crc&32768)?4129:0))&65535;}return crc;}
+function decode(p){if(p.length!==14||p[0]!==1||p[1]!==1||crc16(p.slice(0,12))!==(p[12]|p[13]<<8))return null;const d=new DataView(Uint8Array.from(p).buffer);const x=d.getInt16(6,true),y=d.getInt16(8,true);if(Math.abs(x)>1000||Math.abs(y)>1000)return null;return{seq:d.getUint32(2,true),x,y,buttons:d.getUint16(10,true)};}
+function parser(onFrame,onBad){let active=false,escape=false,p=[];return function(bytes){for(let b of bytes){if(b===126){if(active&&(p.length||escape)){const v=!escape&&decode(p);v?onFrame(v):onBad();}active=true;escape=false;p=[];continue;}if(!active)continue;if(escape){b^=32;escape=false;if(b!==125&&b!==126){onBad();active=false;p=[];continue;}}else if(b===125){escape=true;continue;}if(p.length===14){onBad();active=false;p=[];continue;}p.push(b);}};}
+function fresh(prev,next){if(prev===null)return true;const delta=(next-prev)>>>0;return delta>0&&delta<2147483648;}
+function selfTest(){let got=[],errors=0;const read=parser(x=>got.push(x),()=>errors++);const bytes=Uint8Array.from('7e 01 01 7d 5d 7d 5e 34 12 18 fc e8 03 7d 5e 80 e6 8f 7e'.split(' ').map(x=>parseInt(x,16)));read(bytes.slice(0,4));read(bytes.slice(4));const v=got[0];const corrupt=bytes.slice();corrupt[corrupt.length-2]^=1;read(corrupt);return got.length===1&&errors===1&&v.seq===0x12347e7d&&v.x===-1000&&v.y===1000&&v.buttons===0x807e&&fresh(0xffffffff,0)&&!fresh(2,2)&&!fresh(2,1);}
+const $=id=>document.getElementById(id);let port=null,reader=null,session=null,last=null,latest=null,good=0,bad=0,old=0,closed=true;const passed=selfTest();
+$('selftest').textContent=passed?'Protokol öz testi: PASS':'Protokol öz testi: FAIL';
+function status(s,ok=false){$('status').textContent=s;$('status').className=ok?'ok':'bad';}
+function clearValues(){for(const id of ['x','y','button','seq','age'])$(id).textContent='—';$('dot').setAttribute('visibility','hidden');}
+function update(){if(closed)return;const age=latest===null?Infinity:performance.now()-latest.at;$('age').textContent=Number.isFinite(age)?Math.round(age)+' ms':'—';if(age>250){status('Veri bekleniyor / zaman aşımı');for(const id of ['x','y','button'])$(id).textContent='—';$('dot').setAttribute('visibility','hidden');}else{const v=latest.v;status('Geçerli USB verisi alınıyor',true);$('x').textContent=v.x;$('y').textContent=v.y;$('button').textContent=(v.buttons&1)?'Basılı':'Bırakıldı';$('seq').textContent=v.seq;$('dot').setAttribute('cx',120+100*v.x/1000);$('dot').setAttribute('cy',120-100*v.y/1000);$('dot').setAttribute('visibility','visible');}for(const [id,v] of [['good',good],['bad',bad],['old',old]])$(id).textContent=v;}
+async function connect(){if(session)return;$('connect').disabled=true;closed=false;last=null;latest=null;good=bad=old=0;clearValues();try{port=await navigator.serial.requestPort();await port.open({baudRate:115200});await port.setSignals({dataTerminalReady:true});reader=port.readable.getReader();$('disconnect').disabled=false;const read=parser(v=>{if(!fresh(last,v.seq)){old++;return;}last=v.seq;latest={v,at:performance.now()};good++;},()=>bad++);while(!closed){const {value,done}=await reader.read();if(done)break;if(value)read(value);}}catch(e){$('log').textContent='Seri bağlantı: '+e.message;}finally{closed=true;if(reader){try{reader.releaseLock();}catch{}reader=null;}if(port){try{await port.close();}catch{}port=null;}clearValues();status('Bağlantı kapalı');$('disconnect').disabled=true;$('connect').disabled=!passed||!('serial' in navigator);}}
+$('connect').onclick=()=>{if(session)return;session=connect().finally(()=>{session=null;});};
+$('disconnect').onclick=async()=>{closed=true;$('disconnect').disabled=true;if(reader){try{await reader.cancel();}catch{}}};
+if(!passed||!('serial' in navigator)){ $('connect').disabled=true;status(passed?'Web Serial kullanılamıyor. Chrome/Edge ve güvenli yerel bağlam gerekli.':'Öz test başarısız.');}
+setInterval(update,50);
+</script>
+</html>

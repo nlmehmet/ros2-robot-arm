@@ -1,0 +1,35 @@
+name: Operator tools validation
+on:
+  push:
+    branches: [main, 'integration/portfolio-simulation']
+  pull_request:
+    branches: [main, ci/ros-humble-simulation-validation]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Shell syntax and CLI argument checks
+        run: |
+          bash -n scripts/armctl.sh
+          bash scripts/armctl.sh --help
+          if bash scripts/armctl.sh invalid; then exit 1; fi
+          if bash scripts/armctl.sh build /dev/null; then exit 1; fi
+      - name: Browser codec self-test without device
+        run: |
+          node <<'JS'
+          const fs = require('fs');
+          const vm = require('vm');
+          const html = fs.readFileSync('tools/local-joystick.html', 'utf8');
+          const script = html.split('<script>')[1].split('</script>')[0];
+          new vm.Script(script);
+          const core = script.split('const $=')[0];
+          if (!vm.runInNewContext(core + '\nselfTest();')) process.exit(1);
+          console.log('PASS: fragmented escaped vector, CRC rejection, sequence ordering and wrap');
+          JS
