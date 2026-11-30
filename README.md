@@ -1,18 +1,59 @@
 # ROS 2 Robot Arm
 
-A six-DOF educational robotics engineering workspace with simulation, guarded trajectory control and STM32 input integration. Target: **Ubuntu 22.04 LTS, ROS 2 Humble, Gazebo Fortress (Gazebo Sim 6), Python 3.10, C++17, colcon, and ament**.
+[![ROS 2 Humble / Gazebo CI](https://github.com/nlmehmet/ros2-robot-arm/actions/workflows/ros-humble-simulation.yml/badge.svg?branch=main)](https://github.com/nlmehmet/ros2-robot-arm/actions/workflows/ros-humble-simulation.yml)
+[![STM32 firmware CI](https://github.com/nlmehmet/ros2-robot-arm/actions/workflows/stm32-validation.yml/badge.svg?branch=main)](https://github.com/nlmehmet/ros2-robot-arm/actions/workflows/stm32-validation.yml)
+[![Operator tools CI](https://github.com/nlmehmet/ros2-robot-arm/actions/workflows/operator-tools.yml/badge.svg?branch=main)](https://github.com/nlmehmet/ros2-robot-arm/actions/workflows/operator-tools.yml)
 
-The workspace includes an illustrative six-joint Xacro reference arm, headless Fortress simulation, and automated motion and fault tests. Phase 4 adds opt-in [simulation joystick control](docs/phase4_sim_joystick.md). Phase 5 adds an input-only STM32 joystick firmware, serial bridge and host transport tests; the serial bridge drives only the reference simulation. See the [firmware guide](docs/stm32_joystick_firmware.md), [joystick protocol](docs/stm32_joystick_protocol.md) and [host transport validation](docs/stm32_mock.md).
+**A six-axis robot arm simulation controlled through ROS 2 and STM32 joystick input.**  
+The integrated workspace on `main` includes a URDF/Xacro model, Gazebo Fortress, guarded trajectories, virtual serial joystick input and automated regression tests.  
+Hosted simulation and firmware builds have passed; real-device acceptance and physical motor control are not claimed.
 
-## Evidence and quick start
+**Stack:** ROS 2 Humble · Gazebo Fortress · Ubuntu 22.04 · C++17 · Python · STM32F103
 
-| Check | Evidence |
+## Demonstration and measured evidence
+
+![Measured six-joint tracking errors from hosted simulation](docs/media/simulation-tracking-evidence.svg)
+
+The chart is derived from the first nominal trajectory's actual endpoint errors in [integration CI #46478676562](https://github.com/nlmehmet/ros2-robot-arm/actions/runs/46478676562), not a screenshot or physical measurement. Largest error in that goal: **0.004429 rad**. All five ROS packages built; the colcon result summary recorded **12 tests, zero errors, zero failures and zero skipped**. The independent root structural suite ran 14 tests.
+
+| Verification | Result on integrated candidate |
 | --- | --- |
-| Hosted ROS Humble / Fortress headless simulation and virtual STM32 serial | [Successful run 46379612195](https://github.com/nlmehmet/ros2-robot-arm/actions/runs/46379612195) on the earlier simulation checkpoint |
-| STM32 firmware host tests and cross-build | [Successful run 46375567465](https://github.com/nlmehmet/ros2-robot-arm/actions/runs/46375567465) |
-| Operator shell and browser codec checks | [Successful run 46381987356](https://github.com/nlmehmet/ros2-robot-arm/actions/runs/46381987356) |
+| ROS Humble / Fortress full build and headless motion | [PASS](https://github.com/nlmehmet/ros2-robot-arm/actions/runs/46478676562) |
+| Virtual STM32 serial, joystick mapping, motion, timeout and reconnect | [PASS](https://github.com/nlmehmet/ros2-robot-arm/actions/runs/46478676562) |
+| Firmware host tests and ARM cross-build | [PASS](https://github.com/nlmehmet/ros2-robot-arm/actions/runs/46478676423) |
+| Operator shell and browser codec checks | [PASS](https://github.com/nlmehmet/ros2-robot-arm/actions/runs/46478675962) |
+| Offline workspace structure | [PASS](https://github.com/nlmehmet/ros2-robot-arm/actions/runs/46478676351) |
 
-The integrated candidate requires its own CI pass. This is a simulation-only project: no physical actuator acceptance, measured robot geometry, or verified Oracle ARM64/Windows USB relay is claimed. See [operator guide](docs/operator_tools.md) for simulation commands and diagnostics. Run the foreground simulation only after the documented dependencies and build are ready.
+The integrated candidate was merged in [PR #15](https://github.com/nlmehmet/ros2-robot-arm/pull/15). The workflow badges show current main-branch status, separately from the completed integration checks.
+
+## Quick start (simulation only)
+
+Follow the [Ubuntu setup guide](docs/ubuntu_setup.md) to install dependencies, then use the foreground operator helper from the repository root:
+
+```bash
+bash scripts/armctl.sh doctor
+bash scripts/armctl.sh build
+bash scripts/armctl.sh start
+# Second terminal, with the same environment:
+bash scripts/armctl.sh status
+```
+
+See [operator tools and USB input diagnostics](docs/operator_tools.md), [firmware guide](docs/stm32_joystick_firmware.md) and [joystick protocol](docs/stm32_joystick_protocol.md). The Windows browser tool diagnoses input only; it does not command the simulated arm remotely by itself.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  J["STM32 joystick / virtual PTY"] --> B["ROS 2 serial bridge"]
+  B --> T["Simulation teleop"]
+  T --> C["Guarded trajectory controller"]
+  D["URDF / Xacro"] --> G["Gazebo Fortress"]
+  C --> G
+  G --> F["Joint state feedback"]
+  F --> T
+```
+
+The deadman, timeout and rearm checks apply to simulation input. They are not a physical emergency stop or a safety-certified controller. Robot geometry is illustrative; physical motor actuation is out of scope.
 
 ## Workspace
 
@@ -38,7 +79,7 @@ These tests validate package metadata, local dependency boundaries, install rule
 
 ## Target machine setup
 
-Install ROS 2 Humble using the official Ubuntu deb instructions at <https://docs.ros.org/en/humble/Installation/Ubuntu-Install-Debs.html>. Keep repository signatures and TLS verification enabled. Then install the scaffold development tools:
+Install ROS 2 Humble using the official Ubuntu deb instructions at <https://docs.ros.org/en/humble/Installation/Ubuntu-Install-Debs.html>. Keep repository signatures and TLS verification enabled. Then install the workspace development tools:
 
 ```bash
 sudo apt update
@@ -52,7 +93,7 @@ With this checkout as the current directory:
 
 ```bash
 source /opt/ros/humble/setup.bash
-rosdep install --from-paths src --ignore-src --rosdistro humble -r -y
+rosdep install --from-paths src --ignore-src --rosdistro humble --skip-keys ament_python -r -y
 colcon list
 colcon build --symlink-install --event-handlers console_direct+
 source install/setup.bash
@@ -68,19 +109,19 @@ colcon test-result --verbose
 
 All five packages must build and resolve from this workspace's install directory. Colcon exercises the installed headless TF and Fortress launches, including trajectory faults and synthetic joystick input. Run the root structural suite separately.
 
-For phase 2, install the simulator integration separately:
+Install the simulator integration as documented in the Ubuntu guide (the hosted CI uses the current Humble-compatible packages):
 
 ```bash
-sudo apt install ros-humble-ros-gz ros-humble-ign-ros2-control
+sudo apt install ros-humble-ros-gz ros-humble-gz-ros2-control ros-humble-ros2controlcli
 ```
 
-See the [reference arm launch guide](src/robot_arm_bringup/launch/README.md) for Phase 1B bringup. Fortress is the Gazebo Sim generation paired with ROS 2 Humble; Humble-era integration packages and APIs may retain Ignition/`ign` names. See the Ubuntu guide for package availability checks before installing. Joystick drivers, STM32 toolchains, physical devices, and GUI tools are not required for phase 0.
+See the [reference arm launch guide](src/robot_arm_bringup/launch/README.md) for Phase 1B bringup. Fortress is the Gazebo Sim generation paired with ROS 2 Humble; Humble-era integration packages and APIs may retain Ignition/`ign` names. See the Ubuntu guide for package availability checks before installing. Physical devices and GUI tools are not required for the headless simulation checks.
 
 ## Validation limitations
 
-Phase 1B was built and tested on Ubuntu 22.04 with ROS 2 Humble. Both headless launch modes passed TF and launch shutdown checks. Interactive RViz rendering remains to be verified for the full Phase 1 gate.
+The hosted x86_64 Humble/Fortress integration passed. Interactive RViz rendering, real STM32 USB input through the Windows/Oracle relay, and the current Oracle ARM64 runtime remain separate verification gates. No physical motor controller is provided.
 
-Package maintainer contact is provisional. Confirm contact details and the proposed Apache-2.0 license metadata before distribution.
+Package maintainer metadata and licensing should be reviewed before distribution; no contact details have been invented.
 
 ## Automated firmware and workspace checks
 
