@@ -168,8 +168,6 @@ See the [reference arm launch guide](src/robot_arm_bringup/launch/README.md) for
 
 - COM3 has intermittent gaps on the tested Windows/WSL2 host. A finite
   supervised run cannot establish long-term reliability.
-- A later WSLg session missed several physical F8 taps despite earlier
-  successful F6–F8 verification. Operator terminal keys remain available.
 - The illustrative geometry and quarter-mass simulation are unsuitable for
   selecting real motors or qualifying a physical arm. Physical actuation
   is outside scope.

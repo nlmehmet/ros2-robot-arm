@@ -27,17 +27,13 @@ See the [model drawing](reference_robot_model.md#technical-reference-drawing),
 - The simple and three-terminal launch paths previously selected different
   X/Y behavior. Both start on J1/J2. The three-terminal shortcut enables
   the other two pairs and keeps the simple shortcut available.
-- Physical F-key codes reached Windows, and the registered keys worked
-  with a native Windows application focused. With RViz2's WSLg RemoteApp
-  window focused, the original notification path missed the same physical
-  keys. The helper now reads only fresh F6–F8 key edges in that window
-  class. Native Windows applications still use registered hotkeys.
-  Mode requests use the same ROS service and interlocks. In the final
-  guided session the native observer saw several F8 presses with the
-  WSLg RViz window focused, but the mode did not change until operator
-  terminal key 3 was used. The baseline RViz-focused successes are
-  retained as evidence. The new intermittent miss remains open because
-  the specific delivery failure was not isolated.
+- The guided audit captured physical F8 presses in RViz2 without a mode
+  change. Terminal key 3 still worked. A follow-up Windows trace captured
+  actual `WM_HOTKEY` notifications for all three keys with the RViz2
+  RemoteApp focused. The helper discarded those notifications whenever a
+  WSLg window had focus and depended on sampled key state. It now processes
+  the queued notifications regardless of focus. Registered combinations,
+  repeat suppression, the helper lease and ROS interlocks are preserved.
 - The reported near-zero elbow angle was captured with Mod 3 selected.
   Sustained physical Mod 2 input subsequently crossed that angle in both
   directions without a stall or tolerance abort. No model or control
@@ -81,6 +77,26 @@ physical J1/J2 and J3 evidence above covers both directions.
 The recorded angles are Gazebo feedback driven by a real STM32 joystick.
 The earlier static RViz screenshot and the PTY GIF retain their original
 capture methods. The screenshot and GIF are linked in the [README](../README.md).
+
+### Physical hotkey recurrence check
+
+The same Windows desktop shortcut started three independent sessions. The
+operator used the physical laptop keyboard. Windows notifications, foreground
+window and observed ROS mode were matched in all 18 presses:
+
+| Cycle | RViz2-focused presses | Verification |
+| --- | ---: | --- |
+| 1 | 6/6 | Startup sequence and another sequence after leaving and returning to RViz2 |
+| 2 | 6/6 | Three presses before and three after a controlled Windows COM3 reader interruption and explicit operator rearm |
+| 3 | 6/6 | Startup sequence and another sequence after more than six minutes of uptime and a focus change |
+
+Terminal keys 1–3 selected all three pairs before the correction. During
+cycle 2 the physical joystick remained blocked while the fault was latched.
+The port reopened and the operator used R with the deadman released. After
+the hotkey check and a deliberate fresh press, physical X input moved the
+simulated base +34.39°. Keystrokes alone issued no trajectory waypoints. All
+three sessions shut down cleanly, and Windows allowed all three registrations
+again after the final shutdown.
 
 ## Desktop and camera acceptance
 

@@ -46,10 +46,10 @@ Windows’ta **F6**, **F7** ve **F8** aynı çiftleri sırasıyla seçer. Bu tu�
 RViz2 odaktayken de çalışır ve eklem modu seçilebilen operatör oturumu
 kapanınca serbest kalır. Oturum açıkken başka uygulamalar odaktayken de
 bu üç tuş operatör modunu seçer. Dizüstü klavyesinde standart F tuşu
-işlevini kullanın. WSLg penceresi odaktayken Windows yardımcı işlemi
-bu üç tuşun yeni basışlarını doğrudan okur. Windows bir tuşu başka bir
-uygulama için ayırmışsa üç Windows kısayolu devre dışı kalır, terminaldeki
-**1**, **2**, **3** çalışır.
+işlevini kullanın. Windows yardımcı işlemi, RViz2 dahil hangi pencere
+odakta olursa olsun bu tuşların kayıtlı bildirimlerini işler. Windows bir
+tuşu başka bir uygulama için ayırmışsa üç Windows kısayolu devre dışı
+kalır. Terminaldeki **1**, **2**, **3** çalışır.
 Çakışan tuşun ayrıntısı oturumun `hotkeys.log` dosyasına yazılır.
 RViz2 odağında bir F tuşuyla mod değişmezse üçüncü terminalde karşılık
 gelen sayı tuşunu kullanın.

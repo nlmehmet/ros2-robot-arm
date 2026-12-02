@@ -6,7 +6,6 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Threading;
 
 public static class RobotArmModeHotkeys
@@ -37,26 +36,6 @@ public static class RobotArmModeHotkeys
     [DllImport("user32.dll")]
     private static extern bool PeekMessage(out Message message, IntPtr window, uint min, uint max, uint flags);
 
-    [DllImport("user32.dll")]
-    private static extern IntPtr GetForegroundWindow();
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
-
-    [DllImport("user32.dll")]
-    private static extern short GetAsyncKeyState(int key);
-
-    private static bool KeyDown(int key)
-    {
-        return GetAsyncKeyState(key) < 0;
-    }
-
-    private static void SendMode(int mode)
-    {
-        Console.WriteLine(mode);
-        Console.Out.Flush();
-    }
-
     public static void Run()
     {
         var input = Console.OpenStandardInput();
@@ -73,12 +52,6 @@ public static class RobotArmModeHotkeys
                         "Could not register F" + (6 + registered) + " (possibly already assigned)");
                 registered++;
             }
-            var foreground = IntPtr.Zero;
-            var windowClass = new StringBuilder(64);
-            bool wslgFocused = false;
-            bool[] wasDown = new bool[registered];
-            for (int index = 0; index < registered; index++)
-                wasDown[index] = KeyDown((int)VirtualF6 + index);
             Console.WriteLine("ready");
             Console.Out.Flush();
             while (true)
@@ -93,33 +66,19 @@ public static class RobotArmModeHotkeys
                 if (lastHeartbeat.ElapsedMilliseconds >= 1500)
                     return;
 
-                IntPtr current = GetForegroundWindow();
-                if (current != foreground)
-                {
-                    foreground = current;
-                    windowClass.Clear();
-                    wslgFocused = GetClassName(current, windowClass, windowClass.Capacity) != 0 &&
-                        windowClass.ToString() == "RAIL_WINDOW";
-                }
+                // Windows queues registered hotkeys with RViz/WSLg in the foreground too.
+                // Reading the queue preserves a tap even if it has already been released.
                 Message message;
                 while (PeekMessage(out message, IntPtr.Zero, HotkeyMessage, HotkeyMessage, RemoveMessage))
                 {
-                    if (!wslgFocused)
-                        SendMode((int)message.WParam.ToUInt64());
+                    ulong mode = message.WParam.ToUInt64();
+                    if (mode < 1 || mode > (ulong)registered)
+                        continue;
+                    Console.WriteLine(mode);
+                    Console.Out.Flush();
+                    Console.Error.WriteLine(DateTimeOffset.UtcNow.ToString("o") + " WM_HOTKEY mode=" + mode);
                 }
-
-                // WSLg RemoteApp focus can skip WM_HOTKEY for physical F-keys.
-                // Read only these three keys, and use one route per foreground window.
-                bool modified = wslgFocused &&
-                    (KeyDown(0x10) || KeyDown(0x11) || KeyDown(0x12) || KeyDown(0x5B) || KeyDown(0x5C));
-                for (int index = 0; index < registered; index++)
-                {
-                    bool down = KeyDown((int)VirtualF6 + index);
-                    if (wslgFocused && !modified && down && !wasDown[index])
-                        SendMode(index + 1);
-                    wasDown[index] = down;
-                }
-                Thread.Sleep(wslgFocused ? 16 : 50);
+                Thread.Sleep(50);
             }
         }
         finally
