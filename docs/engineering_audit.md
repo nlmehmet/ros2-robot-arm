@@ -177,6 +177,44 @@ evidence of a normal-operation subscription failure. The exact
 reported exception remains unclassified pending its full traceback
 and whether it occurred during operation or shutdown.
 
+### COM3 startup bench check
+
+On the local WSL2 machine, eight independent starts of the production COM3
+relay passed. Each private PTY delivered at least ten CRC-valid STM32 frames
+with advancing sequence numbers and a released switch. Process start to
+first valid frame ranged from 1.27 to 1.34 seconds, including Windows
+device lookup and PowerShell startup. ROS, Gazebo and RViz were stopped.
+
+In a direct Windows serial read, both control lines low and RTS alone
+produced zero bytes. DTR with RTS low produced bytes within 16 ms. Dropping
+DTR stopped the stream and reasserting it restored bytes within 19 ms.
+The production reader already asserts DTR and leaves RTS disabled, matching
+the CDC implementation, which gates on DTR and ignores RTS.
+
+Powering the same board with the stick held to the right reproduced the
+zero-byte startup symptom. Windows exposed COM3 and opened it with DTR,
+but three consecutive attempts received zero bytes. Returning the stick to
+center after startup, reopening COM3, and changing DTR/RTS in a direct
+Windows reader all left the stream silent. The firmware averages its
+startup center before sending frames. A rejected center latches its input
+fault until reset while the USB device can still enumerate. This explains
+the controlled reproduction. The original startup event had the same
+Windows timeout signature and no matching Windows sleep/resume event.
+Its stick position was not recorded. The separate in-session
+`0x800703E3` interruptions remain unresolved.
+
+Powering the board again with the stick centered restored traffic. Five
+more independent relay starts delivered valid advancing idle frames.
+The first observed sequence after the power cycle was 2. Two additional
+headless launches through `armctl.sh start --windows-com COM3 --headless`
+reached ROS readiness with both controllers active and shut down cleanly.
+
+For startup, center the stick and release the deadman before applying USB
+power. If an already silent port exhausts the retry budget, power-cycle the
+board with the stick centered and launch a new operator session. The
+firmware calibration, DTR/RTS setup, relay deadlines and ROS rearm behavior
+were left unchanged.
+
 ## Publication review
 
 Keep the default branch and the remote branches with unique work.

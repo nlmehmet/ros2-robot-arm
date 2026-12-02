@@ -119,8 +119,9 @@ Yerel ölçüm kayıtları `log/joint-operator/base-shoulder-physical.log` ve
 çevrimdışı denemede başsız Gazebo yalnızca döngü arayüzüyle başlatıldı,
 kontrolcüler etkinleşti ve oturum temiz kapandı. Beş ROS paketi derlendi,
 19 yapısal test ve `robot_arm_bringup` paketinin 5 `colcon` testi geçti.
-Fiziksel kabul ilk iki eklemi kapsar. Altı eklemin panel üzerinden tam
-fiziksel kabulü ve uzun süreli COM3 kararlılığı açık kalır. Bağlantı kaybı
+Bu kabul oturumu ilk iki eklemi kapsar. Sonraki altı eklem ölçümleri ve
+COM3 gözlem süresi [mühendislik raporunda](engineering_audit.md#physical-device-evidence)
+kayıtlıdır. Uzun süreli COM3 kararlılığı açık kalır. Bu ilk çalışmada bağlantı kaybı
 ve açık yeniden kurma otomatik PTY regresyonunda sınandı.
 
 ### Eklem çifti regresyonu ve panel testi
@@ -136,10 +137,45 @@ verisi, yayımlanan yörünge ve
 ölçülen hareket eşleştirilir. Sonuçlar oturum dizinindeki
 `panel-acceptance.jsonl` dosyasındadır.
 
+### Yerel WSL2 sunum provası
+
+2 Aralık 2026’da Ubuntu 22.04, ROS 2 Humble ve Gazebo Fortress 6.18.0 ile
+yerel prova yapıldı. URDF doğrulandı. İki simülasyon kontrolcüsü etkinleşti,
+altı eklemden geri bildirim geldi ve RViz2 açıldı. Fiziksel STM32 ile panelde
+altı eklem sırayla tek başına seçildi. Aşağıdaki değerler X ekseni sağa
+itildiğinde başlangıçtan kabul örneğine kadar ölçülen Gazebo açı farklarıdır.
+
+| Eklem | Ölçülen fark |
+| --- | ---: |
+| `joint_1` | +4,74° |
+| `joint_2` | +4,98° |
+| `joint_3` | +4,70° |
+| `joint_4` | +4,09° |
+| `joint_5` | +4,18° |
+| `joint_6` | +4,41° |
+
+İlk açılışta Windows COM3’ü açtı ancak üç denemede de hiç veri gelmedi.
+USB yeniden takıldığında veri akışı başladı. Kalıcı neden doğrulanmadı.
+Altı eklem ölçümünden sonra deadman bırakıldığında yeni yörünge gelmedi.
+Joystick ortadayken yalnızca yerel aktarım kısa süreli durduruldu.
+Watchdog bağlantıyı kilitledi ve aktarım geri geldiğinde yörünge sayacı
+740’ta kaldı. Açık yeniden kurma isteğinden sonra sistem güncel bırakılmış
+örneği aldı ve yeni deadman basışını bekledi. Yeni basış ve sola doğru X
+girişiyle `joint_6` +45,28°’den +29,61°’ye geldi. Son bırakışta yörünge
+sayacı 808’de kaldı ve ölçülen açı değişmedi.
+
 ## Sunum akışı
 
-1. STM32’yi Windows COM bağlantısıyla takın. Çubuk ortada ve deadman
-   bırakılmışken üç terminalli kısayolu açın.
+Sunum yerel Ubuntu WSL2 üzerinde çalışır. Kurulu ortamda Oracle VM veya
+ağ bağlantısı gerekmez. Provadan önce proje dizininde
+`bash scripts/armctl.sh doctor` komutuyla yerel kurulumu kontrol edin.
+
+1. STM32’ye USB gücü vermeden önce çubuğu ortalayın ve deadman’i bırakın.
+   USB’yi Windows’a takarken ve kart açılırken çubuğu oynatmayın. COM3
+   göründüğünde **ROS 2 Robot Arm - 3 Terminals** kısayolunu açın.
+   Üç terminal otomatik açılır. Mod seçimlerini RViz2’den yapabildiğiniz için
+   sunum boyunca yalnızca RViz2’yi ve gerektiğinde operatör terminalini
+   öne getirmeniz yeterlidir.
 2. Birinci terminalde X/Y, bağlantı ve deadman’i, ikinci terminalde altı
    eklem açısını gösterin. RViz2’de **Move Camera** ile modeli döndürün.
 3. RViz2 odaktayken F6, F7 ve F8 ile çiftleri seçin. Her geçişte ortada yeni
@@ -152,3 +188,20 @@ verisi, yayımlanan yörünge ve
 
 Kurulu ortam çevrimdışı kullanılabilir. COM3 kesintisi olursa güvenlik
 kilidini koruyun ve yukarıdaki açık yeniden kurma adımlarını izleyin.
+COM3 açıldığı hâlde `relay.log` art arda `after 0 received bytes`
+bildirirse, çubuk ortada ve deadman bırakılmışken USB’yi çıkarıp geri takın.
+Ardından yeni bir oturum açın. Çubuğu eğik tutarak güç vermek, COM3 görünse
+bile açılış kalibrasyonunu geçersiz kılabilir. Böyle bir durumda COM3’ü
+yeniden açmak tek başına kartın kalibrasyonunu yenilemez.
+[COM3 ölçümleri](engineering_audit.md#com3-startup-bench-check)
+
+Tek terminalde taban ve omuzu göstermek için **ROS 2 Robot Arm**
+kısayolunu kullanın. STM32 kullanılamıyorsa fiziksel hareket gösterimini
+erteleyip yerel modeli ve kamerayı tek terminalden açabilirsiniz.
+
+```bash
+bash scripts/armctl.sh start
+```
+
+Bu yedek akış başsız Gazebo ve RViz2’yi açar. Terminalde **Ctrl+C** ile
+kapatın. Her akışı açmadan önce önceki oturumu kapatın.
