@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(ament_cmake REQUIRED)
 
 find_package(controller_interface REQUIRED)
+find_package(diagnostic_msgs REQUIRED)
 find_package(joint_trajectory_controller REQUIRED)
 find_package(pluginlib REQUIRED)
 find_package(rcl_interfaces REQUIRED)
@@ -41,7 +42,7 @@ target_link_libraries(stm32_linux_serial PUBLIC stm32_mock PRIVATE linux_serial_
 
 add_executable(stm32_joystick_bridge src/stm32_joystick_bridge.cpp)
 target_link_libraries(stm32_joystick_bridge stm32_joystick_protocol linux_serial_port)
-ament_target_dependencies(stm32_joystick_bridge rcl_interfaces rclcpp sensor_msgs std_srvs)
+ament_target_dependencies(stm32_joystick_bridge diagnostic_msgs rcl_interfaces rclcpp sensor_msgs std_srvs)
 install(TARGETS stm32_joystick_bridge DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)

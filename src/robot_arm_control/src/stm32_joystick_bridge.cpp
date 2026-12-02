@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "diagnostic_msgs/msg/diagnostic_array.hpp"
 #include "linux_serial_port.hpp"
 #include "rcl_interfaces/msg/parameter_descriptor.hpp"
 #include "rclcpp/rclcpp.hpp"
@@ -42,9 +43,14 @@ public:
   : Node("stm32_joystick_bridge"),
     port_(serial_path(), baud_rate(startup_parameter<std::int64_t>("baud_rate", 115200))),
     receiver_(timeout()),
-    mapping_(axis_mapping())
+    mapping_(axis_mapping()),
+    invalidate_legacy_neutral_(startup_parameter<bool>("invalidate_legacy_neutral", false))
   {
     publisher_ = create_publisher<Joy>("joy", rclcpp::SensorDataQoS().keep_last(1));
+    if (invalidate_legacy_neutral_) {
+      diagnostics_ = create_publisher<diagnostic_msgs::msg::DiagnosticArray>("~/status", 1);
+      diagnostic_timer_ = create_wall_timer(250ms, [this]() {publish_status();});
+    }
     rearm_ = create_service<Trigger>(
       "~/rearm",
       [this](const Trigger::Request::SharedPtr, Trigger::Response::SharedPtr response) {
@@ -166,6 +172,12 @@ private:
   {
     Joy message;
     message.header.stamp = get_clock()->now();
+    // A generated neutral must not qualify as a real centered release for
+    // paired-mode arming. Keep the legacy zero-filled message for old callers.
+    if (!sample && invalidate_legacy_neutral_) {
+      publisher_->publish(message);
+      return;
+    }
     message.axes.resize(2);
     message.buttons.resize(16);
     if (sample) {
@@ -181,9 +193,30 @@ private:
     publisher_->publish(message);
   }
 
+  void publish_status()
+  {
+    using diagnostic_msgs::msg::DiagnosticStatus;
+    DiagnosticStatus status;
+    status.name = "stm32_serial";
+    status.level = DiagnosticStatus::WARN;
+    if (state_ == LinkState::faulted) {
+      status.message = "fault_latched";
+    } else if (state_ != LinkState::healthy || !released_) {
+      status.message = "awaiting_release";
+    } else {
+      status.level = DiagnosticStatus::OK;
+      status.message = "receiving";
+    }
+    diagnostic_msgs::msg::DiagnosticArray message;
+    message.header.stamp = get_clock()->now();
+    message.status.push_back(status);
+    diagnostics_->publish(message);
+  }
+
   LinuxSerialPort port_;
   joystick_protocol::Receiver receiver_;
   const std::array<std::int64_t, 2> mapping_;
+  const bool invalidate_legacy_neutral_;
   LinkState state_{LinkState::awaiting_sample};
   bool released_{false};
   std::size_t bytes_since_sample_{0};
@@ -191,6 +224,8 @@ private:
   rclcpp::Publisher<Joy>::SharedPtr publisher_;
   rclcpp::Service<Trigger>::SharedPtr rearm_;
   rclcpp::TimerBase::SharedPtr timer_;
+  rclcpp::Publisher<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr diagnostics_;
+  rclcpp::TimerBase::SharedPtr diagnostic_timer_;
 };
 }  // namespace
 }  // namespace robot_arm_control

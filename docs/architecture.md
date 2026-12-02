@@ -96,8 +96,12 @@ The [STM32 joystick bridge](stm32_joystick_protocol.md#ros-2-bridge) in
 `robot_arm_control` shares raw Linux TTY I/O with the heartbeat transport and
 feeds the variable-length joystick stream into the C++17 receiver. Bringup can
 route the bridge's Joy output to the existing Fortress teleop node. The bridge
-exposes only joystick input and a rearm service. Physical actuation remains
-disabled.
+exposes joystick input, paired-mode diagnostics, and a rearm service.
+The opt-in paired teleop uses the standard ROS parameter service for its
+mode selector. A bounded position-only trajectory carries both active axes.
+The operator supervisor samples joint state and ROS diagnostics for all three
+terminal views. Only its control view sends operator requests. Physical
+actuation remains disabled. See the [Turkish operator guide](joystick_operator_tr.md).
 
 The [STM32F103C8T6 joystick firmware](stm32_joystick_firmware.md) has a
 standalone ARM build outside colcon. It samples the joystick locally and sends

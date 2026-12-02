@@ -6,37 +6,85 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 
 def ps_literal(value):
     return "'" + value.replace("'", "''") + "'"
 
 
+TITLES = {
+    'serial': '1 - STM32 COM3 | Joystick',
+    'simulation': '2 - ROS 2 | Gazebo ve Kontrolcüler',
+    'operator': '3 - RViz2 | Operatör',
+}
+
+
+def wsl_arguments(command):
+    distro = os.environ.get('WSL_DISTRO_NAME')
+    if not distro:
+        raise RuntimeError('Run inside the target WSL distribution.')
+    root = Path(__file__).resolve().parent.parent
+    return ['--distribution', distro, '--cd', str(root), '--exec', *command]
+
+
+def terminal_arguments(view, command):
+    return ['-w', 'new', 'new-tab', '--title', TITLES[view],
+            '--suppressApplicationTitle', 'wsl.exe', *wsl_arguments(command)]
+
+
+def run_powershell(command):
+    encoded = base64.b64encode(command.encode('utf-16le')).decode('ascii')
+    return subprocess.run(
+        ['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+        check=True, timeout=15,
+    )
+
+
+def open_monitor_windows(directory, supervisor):
+    commands = []
+    for view in ('serial', 'simulation'):
+        arguments = terminal_arguments(view, [
+            sys.executable, 'scripts/operator_display.py', view, str(directory), str(supervisor),
+        ])
+        commands.append('Start-Process -FilePath $terminal -ArgumentList '
+                        + ps_literal(subprocess.list2cmdline(arguments)))
+    run_powershell("""
+$ErrorActionPreference = 'Stop'
+$terminal = Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps/wt.exe'
+if (-not (Test-Path -LiteralPath $terminal)) { throw 'Windows Terminal (wt.exe) is unavailable' }
+""" + '\n'.join(commands))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--windows-com', default='COM3')
+    parser.add_argument('--three-terminals', action='store_true')
     args = parser.parse_args()
     if not re.fullmatch(r'COM[1-9][0-9]{0,2}', args.windows_com):
         parser.error('expected a Windows serial port such as COM3')
-    distro = os.environ.get('WSL_DISTRO_NAME')
-    if not distro:
-        parser.error('run this script inside the target WSL distribution')
-
-    root = str(Path(__file__).resolve().parent.parent)
-    argument_string = subprocess.list2cmdline([
-        '--distribution', distro, '--cd', root, '--exec',
-        'bash', 'scripts/armctl.sh', 'start', '--windows-com', args.windows_com,
-    ])
+    command = ['bash', 'scripts/armctl.sh', 'console' if args.three_terminals else 'start',
+               '--windows-com', args.windows_com]
+    if args.three_terminals:
+        arguments = terminal_arguments('operator', command)
+        name = 'ROS 2 Robot Arm - 3 Terminals.lnk'
+        target = "Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps/wt.exe'"
+    else:
+        arguments = wsl_arguments(command)
+        name = 'ROS 2 Robot Arm.lnk'
+        target = "Join-Path $env:WINDIR 'System32/wsl.exe'"
+    argument_string = subprocess.list2cmdline(arguments)
     command = f"""
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $desktop = [Environment]::GetFolderPath('DesktopDirectory')
 if (-not $desktop) {{ throw 'Windows desktop folder unavailable' }}
-$path = Join-Path $desktop 'ROS 2 Robot Arm.lnk'
+$path = Join-Path $desktop {ps_literal(name)}
 $shell = New-Object -ComObject WScript.Shell
 $shortcut = $shell.CreateShortcut($path)
-$target = Join-Path $env:WINDIR 'System32/wsl.exe'
+$target = {target}
+if (-not (Test-Path -LiteralPath $target)) {{ throw "Launcher target unavailable: $target" }}
 $arguments = {ps_literal(argument_string)}
 if (Test-Path -LiteralPath $path) {{
     if ($shortcut.TargetPath -ne $target -or $shortcut.Arguments -cne $arguments) {{
@@ -50,11 +98,7 @@ if (Test-Path -LiteralPath $path) {{
 }}
 [Console]::WriteLine($path)
 """
-    encoded = base64.b64encode(command.encode('utf-16le')).decode('ascii')
-    return subprocess.run(
-        ['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
-        check=False, timeout=15,
-    ).returncode
+    return run_powershell(command).returncode
 
 
 if __name__ == '__main__':

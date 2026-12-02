@@ -28,6 +28,8 @@
   <test_depend>action_msgs</test_depend>
   <test_depend>builtin_interfaces</test_depend>
   <test_depend>control_msgs</test_depend>
+  <test_depend>diagnostic_msgs</test_depend>
+  <test_depend>rcl_interfaces</test_depend>
   <test_depend>controller_manager_msgs</test_depend>
   <test_depend>trajectory_msgs</test_depend>
   <test_depend>ament_cmake_pytest</test_depend>

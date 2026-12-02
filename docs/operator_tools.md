@@ -2,6 +2,9 @@
 
 The operator tool runs the reference arm in simulation. A physical STM32 joystick can provide input to that simulated arm.
 
+See the [Turkish six-joint operator guide](joystick_operator_tr.md) for the
+three-terminal launcher, joint-pair modes and their neutral-release interlock.
+
 ## Linux / Oracle VM (also usable on a compatible local Ubuntu 22.04 installation)
 
 From the project checkout, use Bash:

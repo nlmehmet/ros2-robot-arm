@@ -1,6 +1,7 @@
 """Run and diagnose one foreground Fortress operator session."""
 
 import argparse
+from contextlib import nullcontext
 import math
 import os
 from pathlib import Path
@@ -18,6 +19,10 @@ from rclpy.signals import SignalHandlerOptions
 from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import JointState
 from std_srvs.srv import Trigger
+
+from create_windows_launcher import open_monitor_windows
+from operator_display import ModeWindow, Screen, keyboard, screen_lines
+from operator_monitor import OperatorMonitor, write_snapshot
 
 
 def stop_process(process):
@@ -112,7 +117,7 @@ def run_session(args):
 
     signal.signal(signal.SIGINT, request_stop)
     signal.signal(signal.SIGTERM, request_stop)
-    relay = launch = rviz = acceptance = None
+    relay = launch = rviz = acceptance = monitor_node = mode_window = None
     directory = args.directory.resolve()
     print(f'Session logs: {directory}', flush=True)
     kernel_snapshot(directory / 'kernel-start.log')
@@ -129,6 +134,9 @@ def run_session(args):
                                         stderr=subprocess.STDOUT, start_new_session=True)
 
         try:
+            if args.console:
+                write_snapshot(directory, {'phase': 'starting'})
+                open_monitor_windows(directory, os.getpid())
             port = args.port
             if args.windows_port:
                 link = directory / 'joystick.tty'
@@ -146,6 +154,8 @@ def run_session(args):
                 port = str(link)
 
             command = ['ros2', 'launch', 'robot_arm_bringup', 'reference_arm_sim.launch.py', 'teleop:=true']
+            if args.paired:
+                command.append('joy_pairs:=true')
             if port:
                 command.append(f'stm32_joy_port:={port}')
             launch = spawn(command, 'launch.log')
@@ -173,29 +183,63 @@ def run_session(args):
                 acceptance = spawn([sys.executable, str(checker), str(directory),
                                     children[0], '--gui'], 'acceptance.log')
 
-            while not stopping and launch.poll() is None:
-                if acceptance is not None and acceptance.poll() is not None:
-                    report(f'Joystick acceptance finished with status {acceptance.returncode}. See acceptance.log.')
-                    return acceptance.returncode
-                if rviz is not None and rviz.poll() is not None:
-                    report(f'RViz exited with status {rviz.returncode}. See rviz.log.')
-                    rviz = None
-                if relay is not None and relay.poll() is not None:
-                    report(f'COM relay exited with status {relay.returncode}. Joystick fault remains latched.')
-                    relay = None
-                time.sleep(0.25)
+            monitor = None
+            if args.console:
+                monitor_node = rclpy.create_node('armctl_operator')
+                monitor = OperatorMonitor(monitor_node, directory, bool(port))
+                screen = Screen()
+            next_display = 0
+            with keyboard() if monitor else nullcontext() as read_key:
+                while not stopping and launch.poll() is None:
+                    if acceptance is not None and acceptance.poll() is not None:
+                        report(f'Joystick acceptance finished with status {acceptance.returncode}. See acceptance.log.')
+                        return acceptance.returncode
+                    if rviz is not None and rviz.poll() is not None:
+                        report(f'RViz exited with status {rviz.returncode}. See rviz.log.')
+                        rviz = None
+                    if relay is not None and relay.poll() is not None:
+                        report(f'COM relay exited with status {relay.returncode}. Joystick fault remains latched.')
+                        relay = None
+                    if monitor:
+                        monitor.tick()
+                        key = read_key().lower()
+                        if key == 'q':
+                            stopping = True
+                            continue
+                        monitor.key(key)
+                        if key == 'g' and mode_window is None:
+                            try:
+                                mode_window = ModeWindow(monitor.key)
+                            except (ImportError, RuntimeError, OSError) as error:
+                                monitor.response = f'Düğme penceresi açılamadı · {error}'
+                        if time.monotonic() >= next_display:
+                            data = monitor.snapshot(bool(rviz))
+                            write_snapshot(directory, data)
+                            screen.show(screen_lines(directory, 'operator', data, monitor.details))
+                            if mode_window is not None:
+                                mode_window.show(data)
+                                if mode_window.closed:
+                                    mode_window = None
+                            next_display = time.monotonic() + 0.25
+                    time.sleep(0.05 if monitor else 0.25)
             if not stopping:
                 raise RuntimeError(f'Fortress launch exited unexpectedly (status {launch.returncode}). See launch.log.')
             return 0
-        except (OSError, RuntimeError) as error:
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
             report(str(error))
             return 1
         finally:
+            if mode_window is not None and not mode_window.closed:
+                mode_window.close()
+            if monitor_node is not None:
+                monitor_node.destroy_node()
             stop_process(acceptance)
             stop_process(rviz)
             stop_process(launch)
             stop_process(relay)
             kernel_snapshot(directory / 'kernel-stop.log')
+            if args.console:
+                write_snapshot(directory, {'phase': 'ended'})
             report('Session ended.')
 
 
@@ -225,6 +269,8 @@ def main():
     start.add_argument('--windows-port')
     start.add_argument('--headless', action='store_true')
     start.add_argument('--acceptance', action='store_true')
+    start.add_argument('--paired', action='store_true')
+    start.add_argument('--console', action='store_true')
     subcommands.add_parser('rearm')
     args = parser.parse_args()
     if args.command == 'start':

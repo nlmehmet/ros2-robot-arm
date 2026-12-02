@@ -8,8 +8,10 @@ usage() {
 Usage: bash scripts/armctl.sh COMMAND [OPTIONS]
   doctor [TTY]   Read-only environment, dependencies and graph diagnosis
   build          Build installed dependencies; no downloads or sudo
-  start [TTY | --windows-com COM3] [--headless]
+  start [TTY | --windows-com COM3] [--headless] [--modes]
                  Start headless Fortress and RViz when a display is available
+  console [--windows-com COM3]
+                 Start the three-terminal operator console with six-joint modes
   accept [--windows-com COM3]
                  Run the physical joystick acceptance in a guided window
   rearm          Request one joystick rearm after restoring the input link
@@ -24,13 +26,15 @@ command="${1:-help}"
 port=
 windows_port=
 headless=
+paired=
 if (( $# )); then shift; fi
 case "$command" in
   help|-h|--help) usage; exit 0;;
-  start|accept)
+  start|accept|console)
     while (( $# )); do
       case "$1" in
         --headless) headless=1;;
+        --modes) paired=1;;
         --windows-com)
           [[ -z "$port$windows_port" && "${2:-}" =~ ^COM[1-9][0-9]{0,2}$ ]] || { usage >&2; exit 2; }
           windows_port="$2"; shift;;
@@ -46,13 +50,19 @@ case "$command" in
   *) usage >&2; exit 2;;
 esac
 if [[ "$command" == accept ]]; then
-  [[ -z "$port" ]] || { usage >&2; exit 2; }
+  [[ -z "$port$paired" ]] || { usage >&2; exit 2; }
   windows_port="${windows_port:-COM3}"
   headless=1
   if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
     echo "Joystick acceptance needs a desktop display." >&2; exit 1
   fi
   python3 -c 'import tkinter' || { echo "Joystick acceptance needs Python Tk." >&2; exit 1; }
+fi
+if [[ "$command" == console ]]; then
+  [[ -z "$port" ]] || { usage >&2; exit 2; }
+  [[ -t 0 && -t 1 ]] || { echo "Operator console requires an interactive terminal." >&2; exit 1; }
+  windows_port="${windows_port:-COM3}"
+  paired=1
 fi
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-42}"
 export ROS_LOCALHOST_ONLY="${ROS_LOCALHOST_ONLY:-1}"
@@ -130,7 +140,7 @@ case "$command" in
     python3 -m unittest discover -s tests -v
     failed=0; colcon test --base-paths src --executor sequential --event-handlers console_direct+ || failed=1
     colcon test-result --verbose || failed=1; exit "$failed";;
-  start|accept)
+  start|accept|console)
     check_packages >/dev/null; check_overlay; check_port
     if [[ -n "$windows_port" ]] && ! command -v powershell.exe >/dev/null; then
       echo "Windows COM mode requires WSL interop with powershell.exe." >&2; exit 1
@@ -150,6 +160,8 @@ case "$command" in
     if [[ -n "$windows_port" ]]; then args+=(--windows-port "$windows_port"); fi
     if [[ -n "$headless" ]]; then args+=(--headless); fi
     if [[ "$command" == accept ]]; then args+=(--acceptance); fi
+    if [[ -n "$paired" ]]; then args+=(--paired); fi
+    if [[ "$command" == console ]]; then args+=(--console); fi
     echo "Simulation only; Ctrl+C to stop. Keep buttons released at startup."
     exec python3 scripts/operator_session.py "${args[@]}";;
 esac

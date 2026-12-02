@@ -38,9 +38,9 @@ def serial_device(path):
         os.close(master)
 
 
-def frame(sequence, buttons=0, corrupt=False):
+def frame(sequence, buttons=0, corrupt=False, *, x=126, y=-750):
     # Use an escaped axis byte and an independent CRC implementation.
-    payload = struct.pack('<BBIhhH', 1, 1, sequence, 126, -750, buttons)
+    payload = struct.pack('<BBIhhH', 1, 1, sequence, x, y, buttons)
     crc = crc_hqx(payload, 0xffff) ^ int(corrupt)
     escaped = (payload + struct.pack('<H', crc)).replace(b'\x7d', b'\x7d\x5d')
     return b'\x7e' + escaped.replace(b'\x7e', b'\x7d\x5e') + b'\x7e'
