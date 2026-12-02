@@ -9,9 +9,9 @@ Usage: bash scripts/armctl.sh COMMAND [OPTIONS]
   doctor [TTY]   Read-only environment, dependencies and graph diagnosis
   build          Build installed dependencies; no downloads or sudo
   start [TTY | --windows-com COM3] [--headless] [--modes]
-                 Start headless Fortress and RViz when a display is available
-  console [--windows-com COM3]
-                 Start the three-terminal operator console with six-joint modes
+                 Start headless Fortress with X/Y on joint_1/joint_2 and optional RViz
+  console [--windows-com COM3] [--modes [--panel]]
+                 Start the three-terminal console with X/Y on joint_1/joint_2 by default
   accept [--windows-com COM3]
                  Run the physical joystick acceptance in a guided window
   rearm          Request one joystick rearm after restoring the input link
@@ -27,6 +27,7 @@ port=
 windows_port=
 headless=
 paired=
+panel=
 if (( $# )); then shift; fi
 case "$command" in
   help|-h|--help) usage; exit 0;;
@@ -35,6 +36,7 @@ case "$command" in
       case "$1" in
         --headless) headless=1;;
         --modes) paired=1;;
+        --panel) panel=1;;
         --windows-com)
           [[ -z "$port$windows_port" && "${2:-}" =~ ^COM[1-9][0-9]{0,2}$ ]] || { usage >&2; exit 2; }
           windows_port="$2"; shift;;
@@ -49,6 +51,7 @@ case "$command" in
   build|status|test|rearm) (( $# == 0 )) || { usage >&2; exit 2; };;
   *) usage >&2; exit 2;;
 esac
+if [[ -n "$panel" && ( "$command" != console || -z "$paired" ) ]]; then usage >&2; exit 2; fi
 if [[ "$command" == accept ]]; then
   [[ -z "$port$paired" ]] || { usage >&2; exit 2; }
   windows_port="${windows_port:-COM3}"
@@ -62,7 +65,6 @@ if [[ "$command" == console ]]; then
   [[ -z "$port" ]] || { usage >&2; exit 2; }
   [[ -t 0 && -t 1 ]] || { echo "Operator console requires an interactive terminal." >&2; exit 1; }
   windows_port="${windows_port:-COM3}"
-  paired=1
 fi
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-42}"
 export ROS_LOCALHOST_ONLY="${ROS_LOCALHOST_ONLY:-1}"
@@ -161,6 +163,7 @@ case "$command" in
     if [[ -n "$headless" ]]; then args+=(--headless); fi
     if [[ "$command" == accept ]]; then args+=(--acceptance); fi
     if [[ -n "$paired" ]]; then args+=(--paired); fi
+    if [[ -n "$panel" ]]; then args+=(--panel); fi
     if [[ "$command" == console ]]; then args+=(--console); fi
     echo "Simulation only; Ctrl+C to stop. Keep buttons released at startup."
     exec python3 scripts/operator_session.py "${args[@]}";;

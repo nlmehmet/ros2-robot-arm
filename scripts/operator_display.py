@@ -58,7 +58,13 @@ def screen_lines(directory, view, data, details=False):
            if xy else 'Joystick   X —   Y —   Deadman: veri yok')
     lines = [TITLES[view], '', f'Bağlantı   {link}', joy]
     if view != 'serial':
-        lines += [f'Mod        {mode}   X / Y: {selection}', f'Güvenlik   {safety}', '']
+        if data.get('individual_joint', '0') != '0':
+            active = f'Tek eklem · X: {selection}'
+        elif data.get('selectable_modes'):
+            active = f'Çift {mode} · X / Y: {selection}'
+        else:
+            active = f'X / Y: {selection}'
+        lines += [f'Mod        {active}', f'Güvenlik   {safety}', '']
         positions = data.get('positions', {})
         for index in (1, 3, 5):
             names = [f'joint_{number}' for number in (index, index + 1)]
@@ -66,10 +72,11 @@ def screen_lines(directory, view, data, details=False):
             lines.append(f'  {names[0]} {values[0]}      {names[1]} {values[1]}')
         lines += ['']
     if view == 'operator':
-        lines += [f'RViz2      {data.get("rviz", "açılıyor")} · 15 FPS hedefi',
-                  '[1] joint_1 / joint_2   [2] joint_3 / joint_4   [3] joint_5 / joint_6',
-                  '[G] Düğmeler   [R] Yeniden kur   [D] Tanılama   [Q] Kapat',
-                  data.get('response', '')]
+        lines += [f'RViz2      {data.get("rviz", "açılıyor")} · 15 FPS hedefi']
+        if data.get('selectable_modes'):
+            lines += ['[1] joint_1 / joint_2   [2] joint_3 / joint_4   [3] joint_5 / joint_6']
+        panel = '[G] Panel   ' if data.get('panel') else ''
+        lines += [panel + '[R] Yeniden kur   [D] Tanılama   [Q] Kapat', data.get('response', '')]
         if details:
             domain = data.get('domain', '42')
             lines += ['', f'ROS_DOMAIN_ID={domain} bash scripts/armctl.sh status',
@@ -99,36 +106,6 @@ class Screen:
             sys.stdout.write('\x1b[H' + content + '\x1b[J')
             sys.stdout.flush()
             self.previous = content
-
-
-class ModeWindow:
-    def __init__(self, select_mode):
-        import tkinter as tk
-
-        try:
-            self.root = tk.Tk()
-        except tk.TclError as error:
-            raise RuntimeError(str(error)) from error
-        self.root.title('Robot kolu | Eklem çiftleri')
-        self.closed = False
-        self.root.protocol('WM_DELETE_WINDOW', self.close)
-        self.root.bind('<Escape>', lambda _: self.close())
-        self.status = tk.Label(self.root, width=48, justify='left', padx=12, pady=8)
-        self.status.pack(fill='x')
-        for number in ('1', '2', '3'):
-            first = 2 * int(number) - 1
-            tk.Button(self.root, text=f'Mod {number} · X: joint_{first}   Y: joint_{first + 1}',
-                      command=lambda mode=number: select_mode(mode)).pack(fill='x', padx=12, pady=3)
-            self.root.bind(number, lambda _, mode=number: select_mode(mode))
-
-    def show(self, data):
-        safety = LABELS.get(data['safety'], LABELS['waiting'])
-        self.status.configure(text=f'Mod {data["mode"]} · {data["selection"]}\n{safety}')
-        self.root.update()
-
-    def close(self):
-        self.closed = True
-        self.root.destroy()
 
 
 @contextmanager

@@ -6,6 +6,7 @@ import os
 from time import monotonic
 
 from controller_manager_msgs.srv import ListControllers
+from control_msgs.msg import JointTrajectoryControllerState
 from diagnostic_msgs.msg import DiagnosticArray
 from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
 from rcl_interfaces.srv import SetParametersAtomically
@@ -13,21 +14,31 @@ import rclpy
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import JointState, Joy
 from std_srvs.srv import Trigger
+from trajectory_msgs.msg import JointTrajectory
+
+JOINTS = tuple(f'joint_{index}' for index in range(1, 7))
 
 class OperatorMonitor:
-    def __init__(self, node, directory, serial_input):
+    def __init__(self, node, directory, serial_input, selectable_modes):
         self.node = node
         self.directory = directory
         self.serial_input = serial_input
+        self.selectable_modes = selectable_modes
+        self.panel = False
         self.latest = {}
         self.response = ''
         self.controllers = {}
         self.details = False
         self.request = self.list_request = None
         self.next_list = 0
+        self.command_count = 0
         node.create_subscription(Joy, '/stm32_joy' if serial_input else '/joy',
                                  self.on_joy, qos_profile_sensor_data)
         node.create_subscription(JointState, '/joint_states', self.on_joint_state, qos_profile_sensor_data)
+        node.create_subscription(JointTrajectoryControllerState, '/arm_trajectory_controller/controller_state',
+                                 self.on_controller_state, qos_profile_sensor_data)
+        node.create_subscription(JointTrajectory, '/arm_trajectory_controller/joint_trajectory',
+                                 self.on_waypoint, 1)
         node.create_subscription(DiagnosticArray, '/sim_joystick/status',
                                  lambda msg: self.note('teleop', msg.status), 1)
         if serial_input:
@@ -36,6 +47,9 @@ class OperatorMonitor:
         self.mode_client = node.create_client(SetParametersAtomically, '/sim_joystick/set_parameters_atomically')
         self.rearm_client = node.create_client(Trigger, '/stm32_joystick_bridge/rearm')
         self.controller_client = node.create_client(ListControllers, '/controller_manager/list_controllers')
+        self.motion_clients = {kind: node.create_client(Trigger, f'/sim_joystick/{service}')
+                               for kind, service in [('home', 'home'), ('positive', 'step_positive'),
+                                                     ('negative', 'step_negative'), ('stop', 'stop_motion')]}
 
     def note(self, key, value):
         self.latest[key] = (monotonic(), value)
@@ -51,13 +65,23 @@ class OperatorMonitor:
         self.note('joystick', [*message.axes[:2], message.buttons[0]] if valid else None)
 
     def on_joint_state(self, message):
-        names = {f'joint_{index}' for index in range(1, 7)}
-        positions = {name: math.degrees(value) for name, value in zip(message.name, message.position)
-                     if name in names and math.isfinite(value)}
-        self.note('positions', positions)
+        self.note('positions', self.angles(message.name, message.position))
+
+    @staticmethod
+    def angles(names, values):
+        return {name: math.degrees(value) for name, value in zip(names, values)
+                if name in JOINTS and math.isfinite(value)}
+
+    def on_controller_state(self, message):
+        self.note('reference', self.angles(message.joint_names, message.reference.positions))
+
+    def on_waypoint(self, message):
+        if message.points:
+            self.command_count += 1
+            self.note('waypoint', self.angles(message.joint_names, message.points[-1].positions))
 
     def tick(self):
-        for _ in range(5):
+        for _ in range(7):
             rclpy.spin_once(self.node, timeout_sec=0)
         now = monotonic()
         if self.list_request is not None:
@@ -89,30 +113,60 @@ class OperatorMonitor:
         if key == 'd':
             self.details = not self.details
             return
-        if key not in ('1', '2', '3', 'r') or self.request is not None:
-            return
         if key == 'r':
             if not self.serial_input:
                 self.response = 'Bu oturumda seri bağlantı kullanılmıyor.'
                 return
-            client, request = self.rearm_client, Trigger.Request()
 
             def describe(result):
                 if result.success:
                     return 'Açık yeniden kurma kabul edildi. Taze bırakma bekleniyor.'
                 return f'Yeniden kurma reddedildi · {result.message}'
-        else:
-            if self.snapshot(False)['mode'] == key:
-                self.response = f'Mod {key} zaten seçili.'
-                return
-            client = self.mode_client
-            value = ParameterValue(type=ParameterType.PARAMETER_INTEGER, integer_value=int(key))
-            request = SetParametersAtomically.Request(parameters=[Parameter(name='mode', value=value)])
+            self.send(self.rearm_client, Trigger.Request(), describe)
+        elif self.selectable_modes and key in ('1', '2', '3'):
+            self.select(pair=int(key))
 
-            def describe(result):
-                if result.result.successful:
-                    return f'Mod {key} seçildi. Deadman ve joysticki bırakıp ortalayın.'
-                return f'Mod seçilemedi · {result.result.reason}'
+    def select(self, *, pair=None, joint=0):
+        def integer(name, value):
+            return Parameter(name=name, value=ParameterValue(
+                type=ParameterType.PARAMETER_INTEGER, integer_value=value))
+
+        parameters = [integer('individual_joint', joint)]
+        if pair is not None:
+            parameters.append(integer('mode', pair))
+
+        def describe(result):
+            if result.result.successful:
+                label = f'joint_{joint}' if joint else f'Çift {pair}'
+                return f'{label} seçildi. Deadman düğmesini bırakın ve joysticki ortalayın.'
+            return f'Seçim reddedildi · {result.result.reason}'
+
+        self.send(self.mode_client, SetParametersAtomically.Request(parameters=parameters), describe)
+
+    def motion(self, kind):
+        def describe(result):
+            if result.success:
+                return ('Durdurma istendi.' if kind == 'stop' else
+                        'Deadman düğmesini basılı ve joysticki ortada tutun.')
+            reasons = {
+                'Need fresh feedback and an armed deadman with both axes centered':
+                    'Deadman etkin olmalı ve iki eksen ortada kalmalı.',
+                'Wait for the last joystick waypoint to finish': 'Son joystick hareketinin bitmesini bekleyin.',
+                'Another operator motion is in progress': 'Bir operatör hareketi sürüyor.',
+                'Select one individual joint for a manual step': 'Elle adım için bir eklem seçin.',
+                'Step would exceed the allowed command range': 'Adım izin verilen sınırı aşar.',
+            }
+            return reasons.get(result.message, f'Hareket reddedildi · {result.message}')
+
+        if kind == 'stop' and self.request is not None:
+            _, client, future, _ = self.request
+            client.remove_pending_request(future)
+            self.request = None
+        self.send(self.motion_clients[kind], Trigger.Request(), describe)
+
+    def send(self, client, request, describe):
+        if self.request is not None:
+            return
         if client.service_is_ready():
             self.response = 'İstek gönderildi…'
             self.request = (monotonic() + 2, client, client.call_async(request), describe)
@@ -129,10 +183,15 @@ class OperatorMonitor:
             joystick = None
         return {
             'phase': 'running', 'domain': os.environ['ROS_DOMAIN_ID'], 'mode': values.get('mode', '—'),
+            'selectable_modes': self.selectable_modes, 'panel': self.panel,
+            'individual_joint': values.get('individual_joint', '0'),
+            'motion': values.get('motion', 'idle'),
             'selection': values.get('selection', '—').replace(' ', ' / '),
             'link': link if self.serial_input else ('receiving' if joystick else 'offline'),
             'safety': teleop[0].message if teleop else 'offline', 'joystick': joystick,
             'positions': self.recent('positions', {}, 0.5), 'controllers': self.controllers,
+            'reference': self.recent('reference', {}, 0.5),
+            'waypoint': self.recent('waypoint', {}, 0.4), 'command_count': self.command_count,
             'response': self.response, 'rviz': 'çalışıyor' if rviz else 'kapalı',
         }
 

@@ -21,8 +21,9 @@ from sensor_msgs.msg import JointState
 from std_srvs.srv import Trigger
 
 from create_windows_launcher import open_monitor_windows
-from operator_display import ModeWindow, Screen, keyboard, screen_lines
+from operator_display import Screen, keyboard, screen_lines
 from operator_monitor import OperatorMonitor, write_snapshot
+from operator_panel import OperatorPanel
 
 
 def stop_process(process):
@@ -117,7 +118,7 @@ def run_session(args):
 
     signal.signal(signal.SIGINT, request_stop)
     signal.signal(signal.SIGTERM, request_stop)
-    relay = launch = rviz = acceptance = monitor_node = mode_window = None
+    relay = launch = rviz = acceptance = monitor_node = panel = None
     directory = args.directory.resolve()
     print(f'Session logs: {directory}', flush=True)
     kernel_snapshot(directory / 'kernel-start.log')
@@ -156,6 +157,8 @@ def run_session(args):
             command = ['ros2', 'launch', 'robot_arm_bringup', 'reference_arm_sim.launch.py', 'teleop:=true']
             if args.paired:
                 command.append('joy_pairs:=true')
+            elif not args.acceptance:
+                command.append('joy_base_pair:=true')
             if port:
                 command.append(f'stm32_joy_port:={port}')
             launch = spawn(command, 'launch.log')
@@ -186,8 +189,14 @@ def run_session(args):
             monitor = None
             if args.console:
                 monitor_node = rclpy.create_node('armctl_operator')
-                monitor = OperatorMonitor(monitor_node, directory, bool(port))
+                monitor = OperatorMonitor(monitor_node, directory, bool(port), selectable_modes=args.paired)
                 screen = Screen()
+                if args.panel:
+                    try:
+                        panel = OperatorPanel(monitor)
+                    except (ImportError, RuntimeError, OSError) as error:
+                        monitor.response = f'Operatör paneli açılamadı · {error}'
+                monitor.panel = panel is not None
             next_display = 0
             with keyboard() if monitor else nullcontext() as read_key:
                 while not stopping and launch.poll() is None:
@@ -206,20 +215,16 @@ def run_session(args):
                         if key == 'q':
                             stopping = True
                             continue
-                        monitor.key(key)
-                        if key == 'g' and mode_window is None:
-                            try:
-                                mode_window = ModeWindow(monitor.key)
-                            except (ImportError, RuntimeError, OSError) as error:
-                                monitor.response = f'Düğme penceresi açılamadı · {error}'
+                        if key == 'g' and panel is not None:
+                            panel.reveal()
+                        elif not (key in ('1', '2', '3') and panel is not None and panel.guide is not None):
+                            monitor.key(key)
                         if time.monotonic() >= next_display:
                             data = monitor.snapshot(bool(rviz))
                             write_snapshot(directory, data)
                             screen.show(screen_lines(directory, 'operator', data, monitor.details))
-                            if mode_window is not None:
-                                mode_window.show(data)
-                                if mode_window.closed:
-                                    mode_window = None
+                            if panel is not None:
+                                panel.show(data)
                             next_display = time.monotonic() + 0.25
                     time.sleep(0.05 if monitor else 0.25)
             if not stopping:
@@ -229,8 +234,8 @@ def run_session(args):
             report(str(error))
             return 1
         finally:
-            if mode_window is not None and not mode_window.closed:
-                mode_window.close()
+            if panel is not None:
+                panel.close()
             if monitor_node is not None:
                 monitor_node.destroy_node()
             stop_process(acceptance)
@@ -270,6 +275,7 @@ def main():
     start.add_argument('--headless', action='store_true')
     start.add_argument('--acceptance', action='store_true')
     start.add_argument('--paired', action='store_true')
+    start.add_argument('--panel', action='store_true')
     start.add_argument('--console', action='store_true')
     subcommands.add_parser('rearm')
     args = parser.parse_args()

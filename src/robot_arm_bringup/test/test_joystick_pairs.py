@@ -25,9 +25,13 @@ from test_stm32_joystick_bridge import frame, serial_device
 def validate(path, initial_master, unplug):
     with trajectory_session() as (node, trajectory, read_state):
         bridge = []
+        motion = []
         waypoints = []
         node.create_subscription(DiagnosticArray, '/stm32_joystick_bridge/status',
                                  lambda msg: bridge.append(msg.status[0].message), 1)
+        node.create_subscription(DiagnosticArray, '/sim_joystick/status',
+                                 lambda msg: motion.extend(v.value for v in msg.status[0].values
+                                                           if v.key == 'motion'), 1)
         node.create_subscription(JointTrajectory, '/arm_trajectory_controller/joint_trajectory',
                                  waypoints.append, 10)
         rearm = node.create_client(Trigger, '/stm32_joystick_bridge/rearm')
@@ -39,9 +43,10 @@ def validate(path, initial_master, unplug):
         def rearm_link():
             return wait_future(node, rearm.call_async(Trigger.Request()), 3).success
 
-        def select_mode(number):
+        def select_mode(number, individual=0):
             request = SetParametersAtomically.Request(parameters=[
                 Parameter('mode', value=number).to_parameter_msg(),
+                Parameter('individual_joint', value=individual).to_parameter_msg(),
             ])
             return wait_future(node, mode.call_async(request), 3).result.successful
 
@@ -143,6 +148,50 @@ def validate(path, initial_master, unplug):
             observe(0.15, neutral)
             observe(0.13, press)
             drive(['joint_5', 'joint_6'], forward)
+            observe(0.4, neutral)
+            require(select_mode(3, individual=4), 'Could not select individual joint 4')
+            observe(0.4, neutral)
+            step = node.create_client(Trigger, '/sim_joystick/step_positive')
+            home = node.create_client(Trigger, '/sim_joystick/home')
+            require(step.wait_for_service(timeout_sec=3) and home.wait_for_service(timeout_sec=3),
+                    'Manual operator services unavailable')
+
+            def request(client):
+                return wait_future(node, client.call_async(Trigger.Request()), 3).success
+
+            require(not request(step) and not request(home), 'Manual motion started without deadman')
+            observe(0.20, press)
+            quiet('Y input should not move an individual selection', (0, 1000, 1))
+            drive(['joint_4'], (1000, 1000, 1))
+            observe(0.40, neutral)
+            observe(0.20, press)
+            before = position()
+            count = len(waypoints)
+            require(request(step), 'Centered and armed step rejected')
+            require(observe(4, press, lambda: motion and motion[-1] == 'succeeded'),
+                    'Manual step failed')
+            after = position()
+            require(abs(after['joint_4'] - before['joint_4'] - 0.08727) <= 0.02, 'Wrong manual step')
+            require(all(abs(after[name] - value) < 0.02 for name, value in before.items()
+                        if name != 'joint_4'), 'Manual step moved another joint')
+            require(len(waypoints) == count, 'Manual action overlapped teleop waypoints')
+
+            observe(0.25, neutral)
+            observe(0.18, press)
+            require(request(home), 'Centered and armed home rejected')
+            require(observe(3, press, lambda: motion[-1] == 'home'
+                            and position()['joint_6'] < after['joint_6'] - 0.07),
+                    'Home never started moving')
+            require(observe(4, neutral, lambda: motion[-1] == 'canceled'),
+                    'Deadman release did not cancel home')
+            quiet('Holding or deflecting the joystick bypassed home cancellation', forward)
+            observe(0.25, neutral)
+            observe(0.20, press)
+            require(request(home), 'Second explicit home rejected')
+            require(observe(20, press, lambda: motion[-1] == 'succeeded'), 'Home did not complete')
+            require(all(abs(value) < 0.02 for value in position().values()),
+                    'Measured home differs from commanded zero')
+            print('PASS single-joint selection, centered nudge, deadman-canceled home and measured zero', flush=True)
         print('PASS COM replacement requires explicit rearm, centered release and new press', flush=True)
 
 

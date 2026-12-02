@@ -98,9 +98,13 @@ feeds the variable-length joystick stream into the C++17 receiver. Bringup can
 route the bridge's Joy output to the existing Fortress teleop node. The bridge
 exposes joystick input, paired-mode diagnostics, and a rearm service.
 The opt-in paired teleop uses the standard ROS parameter service for its
-mode selector. A bounded position-only trajectory carries both active axes.
+mode selector. The desktop launchers default to a fixed base/shoulder pair.
+A bounded position-only trajectory carries both active axes.
 The operator supervisor samples joint state and ROS diagnostics for all three
-terminal views. Only its control view sends operator requests. Physical
+terminal views and the operator panel. Individual selection uses X. Manual
+steps and home use the same guarded controller's FollowJointTrajectory
+action. The adapter inhibits joystick waypoints during these actions and
+requests cancellation on loss of the centered deadman interlock. Physical
 actuation remains disabled. See the [Turkish operator guide](joystick_operator_tr.md).
 
 The [STM32F103C8T6 joystick firmware](stm32_joystick_firmware.md) has a

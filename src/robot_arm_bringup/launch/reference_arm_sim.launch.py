@@ -53,7 +53,11 @@ def generate_launch_description():
     bounds, limits = write_controller_config(urdf, control / "config/reference_arm_sim.yaml", controller_config)
 
     def start_teleop(context):
-        paired = IfCondition(LaunchConfiguration('joy_pairs')).evaluate(context)
+        selectable_pairs = IfCondition(LaunchConfiguration('joy_pairs')).evaluate(context)
+        base_pair = IfCondition(LaunchConfiguration('joy_base_pair')).evaluate(context)
+        if selectable_pairs and base_pair:
+            raise ValueError('Choose either the fixed base/shoulder pair or selectable modes')
+        paired = selectable_pairs or base_pair
         joint = LaunchConfiguration('joy_joint').perform(context)
         if joint not in bounds:
             raise ValueError(f'Unknown joystick joint {joint!r}. Choose from {", ".join(bounds)}')
@@ -89,6 +93,7 @@ def generate_launch_description():
         }
         if paired:
             joystick_parameters['paired'] = True
+            joystick_parameters['fixed_pair'] = base_pair
             for name, (inside_lower, inside_upper) in bounds.items():
                 joint_limit = limits[name].attrib
                 joystick_parameters[f'limits.{name}'] = [
@@ -150,6 +155,8 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('teleop', default_value='false', description='Enable Fortress joystick input'),
         DeclareLaunchArgument('joy_pairs', default_value='false', description='Enable three selectable X/Y joint pairs'),
+        DeclareLaunchArgument('joy_base_pair', default_value='false',
+                              description='Fix X and Y to joint_1 and joint_2'),
         DeclareLaunchArgument('joy_joint', default_value='joint_1', description='Joint controlled by the axis'),
         DeclareLaunchArgument('joy_axis', default_value='0', description='Zero-based axis index'),
         DeclareLaunchArgument('joy_deadman_button', default_value='0', description='Zero-based button index'),
