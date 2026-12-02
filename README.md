@@ -17,6 +17,8 @@ a 3.3 V two-axis joystick with a normally open switch, and a USB data cable.
 See the [wiring and firmware guide](docs/stm32_joystick_firmware.md) and
 [serial protocol](docs/stm32_joystick_protocol.md). Keep the STM32 owned by
 Windows while using its COM port. The tested port was COM3.
+Center the joystick and release the deadman before plugging in the STM32.
+Keep the stick still during the board’s startup calibration.
 
 From the WSL checkout:
 
@@ -168,8 +170,13 @@ See the [reference arm launch guide](src/robot_arm_bringup/launch/README.md) for
 
 ## Known limitations
 
-- COM3 has intermittent gaps on the tested Windows/WSL2 host. A finite
-  supervised run cannot establish long-term reliability.
+- If the STM32 rejects its startup center, Windows can open COM3 while
+  receiving zero bytes. Reconnect USB with the stick centered and the
+  deadman released, then start a new operator session.
+- Intermittent Windows COM3 read cancellations (`0x800703E3`) during
+  operation remain unresolved. After a link interruption, motion requires
+  explicit rearm and a fresh deadman press. See the
+  [COM3 investigation](docs/engineering_audit.md#com3-reliability-and-rclpy-report).
 - The illustrative geometry and quarter-mass simulation are unsuitable for
   selecting real motors or qualifying a physical arm. Physical actuation
   is outside scope.

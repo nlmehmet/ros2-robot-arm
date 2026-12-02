@@ -188,6 +188,8 @@ ağ bağlantısı gerekmez. Provadan önce proje dizininde
 
 Kurulu ortam çevrimdışı kullanılabilir. COM3 kesintisi olursa güvenlik
 kilidini koruyun ve yukarıdaki açık yeniden kurma adımlarını izleyin.
+Çalışma sırasında görülen aralıklı Windows COM3 okuma iptalinin
+(`0x800703E3`) nedeni açık kalıyor.
 COM3 açıldığı hâlde `relay.log` art arda `after 0 received bytes`
 bildirirse, çubuk ortada ve deadman bırakılmışken USB’yi çıkarıp geri takın.
 Ardından yeni bir oturum açın. Çubuğu eğik tutarak güç vermek, COM3 görünse

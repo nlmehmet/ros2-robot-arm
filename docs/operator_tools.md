@@ -33,6 +33,11 @@ The tool uses domain 42 by default, localhost ROS discovery and a per-user/domai
 
 Keep the STM32 connected to Windows as COM3 and close other COM3 readers. If USB/IP currently owns the device, detach that device so Windows can expose COM3 again. Use the COM name shown by Windows on your machine.
 
+Center the joystick and release the deadman before applying USB power.
+Keep the stick still during startup calibration. If `relay.log` repeatedly
+reports `after 0 received bytes` after opening COM3, reconnect USB with
+the stick centered and the deadman released, then start a new session.
+
 ```bash
 bash scripts/armctl.sh start --windows-com COM3
 ```
