@@ -16,3 +16,23 @@ Visualization Manager:
       Enabled: true
   Global Options:
     Fixed Frame: base_link
+    Frame Rate: 15
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Interact
+      Hide Inactive Objects: true
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/FocusCamera
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 2.5
+      Focal Point:
+        X: 0
+        Y: 0
+        Z: 0.65
+      Pitch: 0.35
+      Yaw: 0.85
+Window Geometry:
+  Width: 1280
+  Height: 800

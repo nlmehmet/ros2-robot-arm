@@ -18,3 +18,5 @@
 - Never disable TLS, signature, or checksum verification to install dependencies. Do not commit credentials or generated build outputs.
 - Update architecture and acceptance criteria when package responsibilities or external dependencies change.
 - Maintainer contact metadata is provisional and must be replaced before release; confirm project licensing before distribution.
+
+- Keep changes within `PROJECT_SCOPE.md`. Prefer the existing operator and test paths. Add features or expand scope only when explicitly requested.

@@ -5,10 +5,16 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "$ROOT"
 usage() {
   cat <<'EOF'
-Usage: bash scripts/armctl.sh COMMAND [TTY]
+Usage: bash scripts/armctl.sh COMMAND [OPTIONS]
   doctor [TTY]   Read-only environment, dependencies and graph diagnosis
   build          Build installed dependencies; no downloads or sudo
-  start [TTY]    Start simulation in foreground; optional physical-input TTY
+  start [TTY | --windows-com COM3] [--headless] [--modes]
+                 Start headless Fortress with X/Y on joint_1/joint_2 and optional RViz
+  console [--windows-com COM3] [--modes [--panel]]
+                 Start the three-terminal console with X/Y on joint_1/joint_2 by default
+  accept [--windows-com COM3]
+                 Run the physical joystick acceptance in a guided window
+  rearm          Request one joystick rearm after restoring the input link
   status         Inspect selected ROS graph and bounded feedback samples
   test           Existing structural and colcon tests (simulation only)
 Stop the foreground simulation with Ctrl+C in its own terminal.
@@ -17,16 +23,57 @@ IGN_PARTITION (default arm-UID-domain). Use identical values in other terminals.
 EOF
 }
 command="${1:-help}"
-port="${2:-}"
-if (( $# > 2 )); then usage >&2; exit 2; fi
-case "$command" in help|-h|--help) usage; exit 0;; doctor|start|build|status|test) ;; *) usage >&2; exit 2;; esac
-if [[ -n "$port" && "$command" != doctor && "$command" != start ]]; then usage >&2; exit 2; fi
+port=
+windows_port=
+headless=
+paired=
+panel=
+if (( $# )); then shift; fi
+case "$command" in
+  help|-h|--help) usage; exit 0;;
+  start|accept|console)
+    while (( $# )); do
+      case "$1" in
+        --headless) headless=1;;
+        --modes) paired=1;;
+        --panel) panel=1;;
+        --windows-com)
+          [[ -z "$port$windows_port" && "${2:-}" =~ ^COM[1-9][0-9]{0,2}$ ]] || { usage >&2; exit 2; }
+          windows_port="$2"; shift;;
+        -*|"") usage >&2; exit 2;;
+        *)
+          [[ -z "$port$windows_port" ]] || { usage >&2; exit 2; }
+          port="$1";;
+      esac
+      shift
+    done;;
+  doctor) (( $# <= 1 )) || { usage >&2; exit 2; }; port="${1:-}";;
+  build|status|test|rearm) (( $# == 0 )) || { usage >&2; exit 2; };;
+  *) usage >&2; exit 2;;
+esac
+if [[ -n "$panel" && ( "$command" != console || -z "$paired" ) ]]; then usage >&2; exit 2; fi
+if [[ "$command" == accept ]]; then
+  [[ -z "$port$paired" ]] || { usage >&2; exit 2; }
+  windows_port="${windows_port:-COM3}"
+  headless=1
+  if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
+    echo "Joystick acceptance needs a desktop display." >&2; exit 1
+  fi
+  python3 -c 'import tkinter' || { echo "Joystick acceptance needs Python Tk." >&2; exit 1; }
+fi
+if [[ "$command" == console ]]; then
+  [[ -z "$port" ]] || { usage >&2; exit 2; }
+  [[ -t 0 && -t 1 ]] || { echo "Operator console requires an interactive terminal." >&2; exit 1; }
+  windows_port="${windows_port:-COM3}"
+fi
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-42}"
 export ROS_LOCALHOST_ONLY="${ROS_LOCALHOST_ONLY:-1}"
-export IGN_PARTITION="${IGN_PARTITION:-arm-${UID}-${ROS_DOMAIN_ID}}"
 if [[ ! "$ROS_DOMAIN_ID" =~ ^[0-9]{1,3}$ ]] || (( 10#$ROS_DOMAIN_ID > 101 )); then
   echo "Use a ROS_DOMAIN_ID from 0 to 101." >&2; exit 2
 fi
+export ROS_DOMAIN_ID="$((10#$ROS_DOMAIN_ID))"
+export IGN_PARTITION="${IGN_PARTITION:-arm-${UID}-${ROS_DOMAIN_ID}}"
+if [[ "$ROS_LOCALHOST_ONLY" == 1 ]]; then export IGN_IP="${IGN_IP:-127.0.0.1}"; fi
 base=/opt/ros/humble/setup.bash
 overlay="$ROOT/install/setup.bash"
 if [[ ! -r "$base" ]]; then echo "Missing $base; see docs/ubuntu_setup.md." >&2; exit 1; fi
@@ -71,6 +118,8 @@ graph_status() {
   echo "Feedback samples (best-effort compatible):"
   run_graph topic echo /joint_states --once --qos-reliability best_effort || echo "No joint state received."
   run_graph topic echo /clock --once --qos-reliability best_effort || echo "No clock sample received; advancing time requires separate verification."
+  run_graph topic echo /arm_trajectory_controller/controller_state --once --qos-reliability best_effort ||
+    echo "No controller state received."
 }
 case "$command" in
   doctor)
@@ -81,15 +130,23 @@ case "$command" in
     echo "Doctor checks local prerequisites, not physical hardware or motion."
     exit "$failed";;
   status) graph_status;;
+  rearm)
+    check_overlay
+    echo "Keep all joystick buttons released until a fresh sample is accepted."
+    exec python3 scripts/operator_session.py rearm;;
   build)
-    colcon build --base-paths src --symlink-install --event-handlers console_direct+;;
+    MAKEFLAGS="${MAKEFLAGS:--j2 -l2}" colcon build --base-paths src --symlink-install \
+      --executor sequential --event-handlers console_direct+;;
   test)
     check_overlay
     python3 -m unittest discover -s tests -v
     failed=0; colcon test --base-paths src --executor sequential --event-handlers console_direct+ || failed=1
     colcon test-result --verbose || failed=1; exit "$failed";;
-  start)
-    check_packages; check_overlay; check_port
+  start|accept|console)
+    check_packages >/dev/null; check_overlay; check_port
+    if [[ -n "$windows_port" ]] && ! command -v powershell.exe >/dev/null; then
+      echo "Windows COM mode requires WSL interop with powershell.exe." >&2; exit 1
+    fi
     command -v flock >/dev/null || { echo "Missing flock (util-linux)." >&2; exit 1; }
     # Lock the selected ROS domain for this user; never kill other processes.
     lockdir="${XDG_RUNTIME_DIR:-$HOME/.cache}/robot-arm"
@@ -98,8 +155,16 @@ case "$command" in
     flock -n 9 || { echo "Operator session already running for domain $ROS_DOMAIN_ID." >&2; exit 1; }
     nodes="$(run_graph node list --no-daemon)" || { echo "Graph discovery failed; refusing startup." >&2; exit 1; }
     if [[ -n "$nodes" ]]; then printf "Domain already has nodes; choose an unused domain or stop the old session:\n%s\n" "$nodes" >&2; exit 1; fi
-    args=(teleop:=true)
-    if [[ -n "$port" ]]; then args+=("stm32_joy_port:=$port"); fi
+    mkdir -p "$ROOT/log/operator/domain-$ROS_DOMAIN_ID"
+    session="$(mktemp -d "$ROOT/log/operator/domain-$ROS_DOMAIN_ID/$(date +%Y%m%d-%H%M%S)-XXXXXX")"
+    args=(start "$session")
+    if [[ -n "$port" ]]; then args+=(--port "$port"); fi
+    if [[ -n "$windows_port" ]]; then args+=(--windows-port "$windows_port"); fi
+    if [[ -n "$headless" ]]; then args+=(--headless); fi
+    if [[ "$command" == accept ]]; then args+=(--acceptance); fi
+    if [[ -n "$paired" ]]; then args+=(--paired); fi
+    if [[ -n "$panel" ]]; then args+=(--panel); fi
+    if [[ "$command" == console ]]; then args+=(--console); fi
     echo "Simulation only; Ctrl+C to stop. Keep buttons released at startup."
-    exec ros2 launch robot_arm_bringup reference_arm_sim.launch.py "${args[@]}";;
+    exec python3 scripts/operator_session.py "${args[@]}";;
 esac

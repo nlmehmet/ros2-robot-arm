@@ -6,12 +6,17 @@
   <maintainer email="maintainers@example.com">Robot Arm Maintainers</maintainer>
   <!-- Maintainer contact is a placeholder; confirm before releasing. -->
   <license>Apache-2.0</license>
-  <buildtool_depend>ament_python</buildtool_depend>
+  <build_depend>python3-setuptools</build_depend>
   <exec_depend>python3-setuptools</exec_depend>
   <exec_depend>rclpy</exec_depend>
+  <exec_depend>diagnostic_msgs</exec_depend>
+  <exec_depend>action_msgs</exec_depend>
+  <exec_depend>builtin_interfaces</exec_depend>
+  <exec_depend>control_msgs</exec_depend>
   <exec_depend>rcl_interfaces</exec_depend>
   <exec_depend>rosgraph_msgs</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
   <exec_depend>trajectory_msgs</exec_depend>
   <export>
     <build_type>ament_python</build_type>

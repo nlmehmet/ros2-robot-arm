@@ -53,6 +53,11 @@ def generate_launch_description():
     bounds, limits = write_controller_config(urdf, control / "config/reference_arm_sim.yaml", controller_config)
 
     def start_teleop(context):
+        selectable_pairs = IfCondition(LaunchConfiguration('joy_pairs')).evaluate(context)
+        base_pair = IfCondition(LaunchConfiguration('joy_base_pair')).evaluate(context)
+        if selectable_pairs and base_pair:
+            raise ValueError('Choose either the fixed base/shoulder pair or selectable modes')
+        paired = selectable_pairs or base_pair
         joint = LaunchConfiguration('joy_joint').perform(context)
         if joint not in bounds:
             raise ValueError(f'Unknown joystick joint {joint!r}. Choose from {", ".join(bounds)}')
@@ -65,6 +70,7 @@ def generate_launch_description():
                 package='robot_arm_control', executable='stm32_joystick_bridge',
                 parameters=[{
                     'port': serial_port,
+                    'invalidate_legacy_neutral': paired,
                     'baud_rate': ParameterValue(LaunchConfiguration('stm32_joy_baud'), value_type=int),
                     'axis_0': ParameterValue(LaunchConfiguration('stm32_joy_axis_0'), value_type=int),
                     'axis_1': ParameterValue(LaunchConfiguration('stm32_joy_axis_1'), value_type=int),
@@ -75,16 +81,28 @@ def generate_launch_description():
             ))
             remappings.append(('joy', 'stm32_joy'))
 
+        joystick_parameters = {
+            'joint': joint, 'lower_rad': lower, 'upper_rad': upper,
+            'physical_lower_rad': float(limits[joint].attrib['lower']),
+            'physical_upper_rad': float(limits[joint].attrib['upper']),
+            'max_rate_rad_s': float(limits[joint].attrib['velocity']),
+            'axis': ParameterValue(LaunchConfiguration('joy_axis'), value_type=int),
+            'deadman_button': ParameterValue(LaunchConfiguration('joy_deadman_button'), value_type=int),
+            'scale_rad_s': ParameterValue(LaunchConfiguration('joy_scale'), value_type=float),
+            'input_timeout_s': ParameterValue(LaunchConfiguration('joy_timeout'), value_type=float),
+        }
+        if paired:
+            joystick_parameters['paired'] = True
+            joystick_parameters['fixed_pair'] = base_pair
+            for name, (inside_lower, inside_upper) in bounds.items():
+                joint_limit = limits[name].attrib
+                joystick_parameters[f'limits.{name}'] = [
+                    inside_lower, inside_upper, float(joint_limit['lower']),
+                    float(joint_limit['upper']), float(joint_limit['velocity']),
+                ]
         actions.append(Node(
             package='robot_arm_teleop', executable='sim_joystick',
-            parameters=[{
-                'joint': joint, 'lower_rad': lower, 'upper_rad': upper,
-                'max_rate_rad_s': float(limits[joint].attrib['velocity']),
-                'axis': ParameterValue(LaunchConfiguration('joy_axis'), value_type=int),
-                'deadman_button': ParameterValue(LaunchConfiguration('joy_deadman_button'), value_type=int),
-                'scale_rad_s': ParameterValue(LaunchConfiguration('joy_scale'), value_type=float),
-                'input_timeout_s': ParameterValue(LaunchConfiguration('joy_timeout'), value_type=float),
-            }],
+            parameters=[joystick_parameters],
             remappings=remappings,
             output='screen',
         ))
@@ -136,6 +154,9 @@ def generate_launch_description():
 
     return LaunchDescription([
         DeclareLaunchArgument('teleop', default_value='false', description='Enable Fortress joystick input'),
+        DeclareLaunchArgument('joy_pairs', default_value='false', description='Enable three selectable X/Y joint pairs'),
+        DeclareLaunchArgument('joy_base_pair', default_value='false',
+                              description='Fix X and Y to joint_1 and joint_2'),
         DeclareLaunchArgument('joy_joint', default_value='joint_1', description='Joint controlled by the axis'),
         DeclareLaunchArgument('joy_axis', default_value='0', description='Zero-based axis index'),
         DeclareLaunchArgument('joy_deadman_button', default_value='0', description='Zero-based button index'),

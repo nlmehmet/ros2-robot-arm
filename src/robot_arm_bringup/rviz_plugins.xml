@@ -1,0 +1,6 @@
+<library path="rviz_mode_shortcuts">
+  <class name="robot_arm_bringup/ModeShortcuts"
+         type="robot_arm_bringup::ModeShortcuts" base_class_type="rviz_common::Display">
+    <description>RViz window shortcuts for the existing simulated joystick mode service.</description>
+  </class>
+</library>

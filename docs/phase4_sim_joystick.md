@@ -34,6 +34,10 @@ publication. After timeout or invalid input, release and press again to rearm.
 The controller can finish the last bounded waypoint already accepted. Let the
 adapter finish its current command before sending commands from another client.
 
+If fresh feedback lies between an interior command bound and the physical
+stop, a stick input can recover only toward the interior. The commanded
+waypoint must enter the allowed range within one rate-limited step.
+
 ## Automated validation
 
 ```bash
@@ -46,6 +50,7 @@ colcon test-result --verbose
 
 The test uses synthetic `Joy` messages and measured Fortress joint states. It
 checks startup with the button held, a nondefault mapping, position clamping,
+inward-only recovery steps at either stop,
 motion in both directions, release, disconnect, rearming, malformed input,
 and shutdown cleanup. Set `ROBOT_ARM_JOYSTICK_DOMAIN` to an unused ROS domain
 if needed.

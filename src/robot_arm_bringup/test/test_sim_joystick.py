@@ -10,6 +10,7 @@ from control_msgs.action import FollowJointTrajectory
 import rclpy
 from sensor_msgs.msg import Joy
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
+from robot_arm_teleop.sim_joystick import bounded_target
 
 from phase2a_smoke import require, terminate
 from phase2b_trajectory import run_simulation, trajectory_session, wait_for_state, wait_future
@@ -17,6 +18,15 @@ from phase2b_trajectory import run_simulation, trajectory_session, wait_for_stat
 
 JOINT = 'joint_6'
 BOUND = 3.12  # The 3.14 rad URDF stop minus the controller's 0.02 rad clearance.
+
+
+def test_clearance_recovery_step():
+    for sign in (-1, 1):
+        position = sign * 3.14
+        assert bounded_target(position, sign * 0.08, -BOUND, BOUND) == position
+        assert bounded_target(position, -sign * 0.01, -BOUND, BOUND) == position
+        target = bounded_target(position, -sign * 0.08, -BOUND, BOUND)
+        assert abs(target - sign * 3.06) < 1e-9
 
 
 def validate_joystick():

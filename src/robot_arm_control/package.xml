@@ -7,6 +7,8 @@
   <!-- Maintainer contact is a placeholder; confirm before releasing. -->
   <license>Apache-2.0</license>
   <depend>rcl_interfaces</depend>
+  <build_depend>diagnostic_msgs</build_depend>
+  <exec_depend>diagnostic_msgs</exec_depend>
   <depend>sensor_msgs</depend>
   <depend>std_srvs</depend>
   <buildtool_depend>ament_cmake</buildtool_depend>

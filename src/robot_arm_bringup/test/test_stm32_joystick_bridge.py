@@ -38,9 +38,9 @@ def serial_device(path):
         os.close(master)
 
 
-def frame(sequence, buttons=0, corrupt=False):
+def frame(sequence, buttons=0, corrupt=False, *, x=126, y=-750):
     # Use an escaped axis byte and an independent CRC implementation.
-    payload = struct.pack('<BBIhhH', 1, 1, sequence, 126, -750, buttons)
+    payload = struct.pack('<BBIhhH', 1, 1, sequence, x, y, buttons)
     crc = crc_hqx(payload, 0xffff) ^ int(corrupt)
     escaped = (payload + struct.pack('<H', crc)).replace(b'\x7d', b'\x7d\x5d')
     return b'\x7e' + escaped.replace(b'\x7e', b'\x7d\x5e') + b'\x7e'
@@ -119,7 +119,7 @@ def validate(path, first_master, unplug):
             if len(trace) < 500:
                 trace.append(row)
 
-        def observe(seconds, send=None):
+        def observe(seconds, send=None, until=None):
             deadline = time.monotonic() + seconds
             next_send = 0.0
             while time.monotonic() < deadline:
@@ -129,6 +129,8 @@ def validate(path, first_master, unplug):
                     next_send = now + 0.025
                 rclpy.spin_once(node, timeout_sec=0.005)
                 record_feedback()
+                if until is not None and until():
+                    return
 
         sequence = 0x7e7d
 
@@ -166,8 +168,17 @@ def validate(path, first_master, unplug):
         require(abs(joys[-1].axes[1] - 0.126) < 1e-6, 'Axis swap or inversion failed')
         require(list(joys[-1].buttons) == [0] * 16, 'Release was not published')
 
+        # The test observer receiving the fragmented release does not mean the
+        # teleop subscriber received it. Stream fresh released samples as the
+        # real joystick does before changing to a held deadman.
+        observe(0.20, lambda: send_sample(first_master))
+        require(not commands, 'Released startup deadman commanded motion')
+
         start = position()
-        observe(1.05, lambda: send_sample(first_master, 0x8002))
+        # Wall time only bounds the test. Keep sending valid live frames until
+        # Fortress has actually executed enough simulated motion.
+        observe(4.0, lambda: send_sample(first_master, 0x8002),
+                until=lambda: position() > start + 0.025)
         require(joys[-1].buttons[1] == joys[-1].buttons[15] == 1, 'Button mapping failed')
         require(commands and commands[-1].joint_names == ['joint_6'],
                 'Serial joystick did not command the selected simulated joint')

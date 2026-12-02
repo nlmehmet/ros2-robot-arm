@@ -45,6 +45,8 @@ flowchart TB
 
 Simulation and physical hardware are mutually exclusive backends for the same six-joint controller contract. Description owns geometry, inertias, limits, and ros2_control declarations. Control owns controller configuration and the future C++17 hardware plugin. Bringup owns composition and startup ordering. Teleop translates joystick input into standard trajectory commands. Interfaces reserves custom contracts for cases where standard ROS messages are insufficient.
 
+On WSL2, the optional operator relay reads the Windows COM port through PowerShell and WSL interop. A private Linux PTY feeds the same STM32 bridge used with a native TTY. COM retries are bounded. A lost stream closes the PTY and the ROS bridge latches the fault until an explicit rearm and a fresh released sample. The operator script supervises the headless simulation, collects local diagnostics and can start the separately installed RViz frontend. See the [operator workflow](operator_tools.md).
+
 In Gazebo Fortress mode, the `ign_ros2_control` plugin creates the controller manager inside Gazebo. Bringup starts Gazebo, spawns the robot, then loads controllers through that manager's services; it must not start a second `ros2_control_node`. In physical hardware mode, bringup instead starts `ros2_control_node` with the future hardware plugin. The shared manager node in the diagram represents these mutually exclusive alternatives.
 
 Fortress is Gazebo Sim major version 6. Use `ros_gz_sim` for spawning and simulator launch integration, and `ros_gz_bridge` for selected Gazebo Transport topics such as the simulation clock. Joint states and trajectory commands use the ros2_control ROS interfaces directly. In simulation, enable `use_sim_time` consistently for ROS nodes and bridge `/clock`; the diagram shows robot_state_publisher as one consumer. The Humble/Fortress control integration retains the historical `ign_ros2_control` package name. Plugin class and library identifiers must be checked against the installed Humble/Fortress version when the model is implemented; the Phase 2B simulation Xacro records the identifiers validated on Humble and Fortress.
@@ -94,10 +96,24 @@ The [STM32 joystick bridge](stm32_joystick_protocol.md#ros-2-bridge) in
 `robot_arm_control` shares raw Linux TTY I/O with the heartbeat transport and
 feeds the variable-length joystick stream into the C++17 receiver. Bringup can
 route the bridge's Joy output to the existing Fortress teleop node. The bridge
-exposes only joystick input and a rearm service. Physical actuation remains
-disabled.
+exposes joystick input, paired-mode diagnostics, and a rearm service.
+The paired teleop uses standard ROS parameters for selection. Both desktop
+launchers start on the base/shoulder pair. The three-terminal launcher also
+allows pair selection from its operator terminal and RViz2 F6–F8. Bringup
+loads an RViz display plugin only for a selectable-mode operator session.
+The plugin binds Qt shortcuts to the RViz window and calls the same atomic
+mode parameter service as the terminal. The static RViz configuration still
+serves fixed-pair and reference visualization launches.
+A bounded position-only trajectory carries both active axes.
+The operator supervisor samples joint state and ROS diagnostics for all three
+terminal views and the operator panel. Individual selection uses X. Manual
+steps and home use the same guarded controller's FollowJointTrajectory
+action. The adapter inhibits joystick waypoints during these actions and
+requests cancellation on loss of the centered deadman interlock. Physical
+actuation remains disabled. See the [Turkish operator guide](joystick_operator_tr.md).
 
 The [STM32F103C8T6 joystick firmware](stm32_joystick_firmware.md) has a
 standalone ARM build outside colcon. It samples the joystick locally and sends
-the same versioned input frames over USB CDC. A Windows USB host can relay the
-raw stream to the VM through an SSH tunnel and a Linux PTY.
+the same versioned input frames over USB CDC. The local Windows reader forwards
+COM bytes to a private Linux PTY over WSL interop. An optional remote VM
+workflow can instead relay raw bytes through an SSH tunnel.

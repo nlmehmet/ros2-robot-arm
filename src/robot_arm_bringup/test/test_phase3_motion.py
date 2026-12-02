@@ -98,9 +98,9 @@ def verify_faults(node, client, sample):
     require_hold(node, sample, "client deadline expired and active goal canceled")
 
 
-def verify_motion(node, client, sample, targets):
+def verify_motion(node, client, sample, targets, seconds=2):
     _, before = sample()
-    handle = wait_future(node, client.send_goal_async(goal_for(targets, 2)), 5)
+    handle = wait_future(node, client.send_goal_async(goal_for(targets, seconds)), 5)
     require(handle.accepted, f"Nominal goal rejected: {targets}")
     result = wait_future(node, handle.get_result_async(), 8)
     require(result.status == GoalStatus.STATUS_SUCCEEDED and
@@ -138,6 +138,12 @@ def validate_motion(exercise_faults):
         if exercise_faults:
             verify_faults(node, client, sample)
             verify_motion(node, client, sample, {joint: -target for joint, target in targets.items()})
+            # The original simulated link masses let gravity overpower the
+            # shoulder actuator on this reversal and carry it to the hard stop.
+            verify_motion(node, client, sample, {"joint_1": -0.6, "joint_2": -0.4})
+            verify_motion(node, client, sample, {"joint_1": 0.0, "joint_2": 0.0})
+            verify_motion(node, client, sample, {"joint_2": 1.549}, seconds=4)
+            verify_motion(node, client, sample, {"joint_2": 0.0}, seconds=3)
 
 
 def run_checkpoint(domain):

@@ -2,6 +2,8 @@
 <!-- Illustrative six-joint learning model only: NOT validated for physical hardware.
      All lengths, masses, joint limits, and efforts are example values. -->
 <robot name="reference_arm" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="mass_scale" default="1.0"/>
+  <xacro:property name="mass_scale" value="$(arg mass_scale)"/>
   <xacro:property name="length_0" value="0.10"/>
   <xacro:property name="length_1" value="0.15"/>
   <xacro:property name="length_2" value="0.30"/>
@@ -12,6 +14,7 @@
   <!-- Cylinder extends along local +Z; centre of mass lies halfway along it.
        Inertias below are those of a uniform solid cylinder around its centre. -->
   <xacro:macro name="cyl_link" params="name length radius mass rgba">
+    <xacro:property name="link_mass" value="${mass * float(mass_scale)}"/>
     <link name="${name}">
       <visual>
         <origin xyz="0 0 ${length / 2.0}" rpy="0 0 0"/>
@@ -24,11 +27,11 @@
       </collision>
       <inertial>
         <origin xyz="0 0 ${length / 2.0}" rpy="0 0 0"/>
-        <mass value="${mass}"/>
-        <inertia ixx="${mass * (3.0 * radius * radius + length * length) / 12.0}"
+        <mass value="${link_mass}"/>
+        <inertia ixx="${link_mass * (3.0 * radius * radius + length * length) / 12.0}"
                  ixy="0" ixz="0"
-                 iyy="${mass * (3.0 * radius * radius + length * length) / 12.0}"
-                 iyz="0" izz="${mass * radius * radius / 2.0}"/>
+                 iyy="${link_mass * (3.0 * radius * radius + length * length) / 12.0}"
+                 iyz="0" izz="${link_mass * radius * radius / 2.0}"/>
       </inertial>
     </link>
   </xacro:macro>

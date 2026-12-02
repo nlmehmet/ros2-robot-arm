@@ -63,3 +63,32 @@ Expand and check the model on the target VM; inspect all six joints and TF in
 RViz. Review actual geometry, link inertias, axes, motor and gearbox limits,
 payload, stopping behavior, and collision clearance before treating the model
 as a real robot specification. Gazebo and hardware remain separate next phases.
+
+## Technical reference drawing
+
+![Reference arm elevation showing the seven cylinder lengths and six joint axes](media/reference-arm-drawing.svg)
+
+All joints are at zero in the drawing. The elevation uses the URDF cylinder
+lengths and diameters. At zero the axes appear at heights 100, 250, 550,
+800, 950 and 1070 mm from the anchored base. The absolute height is 1170 mm.
+Each axis is expressed in its parent joint frame. The simulation Xacro keeps
+the geometry and scales each mass and inertia tensor by 0.25, consistent with
+uniformly reducing density. The cylinder collision surfaces use the same
+radii and lengths. The model has no calibrated joint friction, backlash,
+payload, motor torque-speed curves or self-collision safety envelope.
+
+| Joint | Axis | Physical angle limit (rad) | Speed limit (rad/s) | Effort limit (N·m) |
+| --- | --- | ---: | ---: | ---: |
+| J1 | Z | ±3.14159 | 1 | 5 |
+| J2 | Y | ±1.57 | 1 | 5 |
+| J3 | Y | ±2.00 | 1 | 4 |
+| J4 | X | ±3.14 | 1 | 3 |
+| J5 | Y | ±2.00 | 1 | 2 |
+| J6 | Z | ±3.14 | 1 | 1 |
+
+Geometric bounds on downstream gravity moments at the reduced masses are
+3.69 N·m for J2 and 1.63 N·m for J3. These upper bounds use the sum of
+each downstream weight times the maximum distance to the joint, with
+no payload. They do not bound dynamic torque, contact loads or actuator
+requirements. The Fortress world uses gravity and the engine's default
+contact properties. Explicit friction calibration was out of scope.

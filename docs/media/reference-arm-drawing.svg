@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="690" height="630" viewBox="0 0 690 630" role="img" aria-labelledby="title desc">
+<title id="title">Reference arm elevation at zero joint angles</title>
+<desc id="desc">URDF cylinder dimensions in millimetres. Overall height 1170 mm. Six joint axes are Z, Y, Y, X, Y, Z from bottom to top.</desc>
+<rect width="690" height="630" fill="white"/>
+<g font-family="sans-serif" fill="#26354a">
+<text x="28" y="43" font-size="23" font-weight="bold">Reference arm · zero-angle elevation</text>
+<text x="28" y="66" font-size="14">URDF geometry · dimensions in mm · no manufacturing tolerances</text>
+<rect x="229.90" y="521.00" width="70.20" height="39.00" fill="#335274" stroke="#26354a"/>
+<path d="M100 521.00H225 M100 560.00H225 M112 521.00V560.00" fill="none" stroke="#8592a3"/>
+<text x="99" y="545.50" text-anchor="end" font-size="14">100</text>
+<text x="370" y="545.50" font-size="14">base_link · ⌀180</text>
+<rect x="241.60" y="462.50" width="46.80" height="58.50" fill="#386ba0" stroke="#26354a"/>
+<path d="M100 462.50H225 M100 521.00H225 M112 462.50V521.00" fill="none" stroke="#8592a3"/>
+<text x="99" y="496.75" text-anchor="end" font-size="14">150</text>
+<text x="370" y="496.75" font-size="14">link_1 · ⌀120</text>
+<circle cx="265" cy="521.00" r="4.5" fill="white" stroke="#26354a"/>
+<path d="M274 521.00H342" stroke="#657287"/>
+<text x="350" y="526.00" font-size="14">J1 · Z</text>
+<rect x="245.50" y="345.50" width="39.00" height="117.00" fill="#3e91aa" stroke="#26354a"/>
+<path d="M100 345.50H225 M100 462.50H225 M112 345.50V462.50" fill="none" stroke="#8592a3"/>
+<text x="99" y="409.00" text-anchor="end" font-size="14">300</text>
+<text x="370" y="409.00" font-size="14">link_2 · ⌀100</text>
+<circle cx="265" cy="462.50" r="4.5" fill="white" stroke="#26354a"/>
+<path d="M274 462.50H342" stroke="#657287"/>
+<text x="350" y="467.50" font-size="14">J2 · Y</text>
+<rect x="247.45" y="248.00" width="35.10" height="97.50" fill="#386ba0" stroke="#26354a"/>
+<path d="M100 248.00H225 M100 345.50H225 M112 248.00V345.50" fill="none" stroke="#8592a3"/>
+<text x="99" y="301.75" text-anchor="end" font-size="14">250</text>
+<text x="370" y="301.75" font-size="14">link_3 · ⌀90</text>
+<circle cx="265" cy="345.50" r="4.5" fill="white" stroke="#26354a"/>
+<path d="M274 345.50H342" stroke="#657287"/>
+<text x="350" y="350.50" font-size="14">J3 · Y</text>
+<rect x="249.40" y="189.50" width="31.20" height="58.50" fill="#3e91aa" stroke="#26354a"/>
+<path d="M100 189.50H225 M100 248.00H225 M112 189.50V248.00" fill="none" stroke="#8592a3"/>
+<text x="99" y="223.75" text-anchor="end" font-size="14">150</text>
+<text x="370" y="223.75" font-size="14">link_4 · ⌀80</text>
+<circle cx="265" cy="248.00" r="4.5" fill="white" stroke="#26354a"/>
+<path d="M274 248.00H342" stroke="#657287"/>
+<text x="350" y="253.00" font-size="14">J4 · X</text>
+<rect x="251.35" y="142.70" width="27.30" height="46.80" fill="#386ba0" stroke="#26354a"/>
+<path d="M100 142.70H225 M100 189.50H225 M112 142.70V189.50" fill="none" stroke="#8592a3"/>
+<text x="99" y="171.10" text-anchor="end" font-size="14">120</text>
+<text x="370" y="171.10" font-size="14">link_5 · ⌀70</text>
+<circle cx="265" cy="189.50" r="4.5" fill="white" stroke="#26354a"/>
+<path d="M274 189.50H342" stroke="#657287"/>
+<text x="350" y="194.50" font-size="14">J5 · Y</text>
+<rect x="253.30" y="103.70" width="23.40" height="39.00" fill="#be6b44" stroke="#26354a"/>
+<path d="M100 103.70H225 M100 142.70H225 M112 103.70V142.70" fill="none" stroke="#8592a3"/>
+<text x="99" y="128.20" text-anchor="end" font-size="14">100</text>
+<text x="370" y="128.20" font-size="14">link_6 · ⌀60</text>
+<circle cx="265" cy="142.70" r="4.5" fill="white" stroke="#26354a"/>
+<path d="M274 142.70H342" stroke="#657287"/>
+<text x="350" y="147.70" font-size="14">J6 · Z</text>
+<path d="M265 88V575" stroke="#26354a" stroke-dasharray="4 5" opacity=".55"/>
+<path d="M215 560H315" stroke="#26354a" stroke-width="1.5"/>
+<text x="28" y="604" font-size="14">Anchored base · overall nominal height 1170 mm · all origins aligned with +Z at zero</text>
+</g></svg>
