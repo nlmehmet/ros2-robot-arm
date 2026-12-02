@@ -168,6 +168,12 @@ def validate(path, first_master, unplug):
         require(abs(joys[-1].axes[1] - 0.126) < 1e-6, 'Axis swap or inversion failed')
         require(list(joys[-1].buttons) == [0] * 16, 'Release was not published')
 
+        # The test observer receiving the fragmented release does not mean the
+        # teleop subscriber received it. Stream fresh released samples as the
+        # real joystick does before changing to a held deadman.
+        observe(0.20, lambda: send_sample(first_master))
+        require(not commands, 'Released startup deadman commanded motion')
+
         start = position()
         # Wall time only bounds the test. Keep sending valid live frames until
         # Fortress has actually executed enough simulated motion.
