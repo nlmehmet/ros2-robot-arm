@@ -42,17 +42,11 @@ tamamlanabilir.
 | 3 | `joint_5` | `joint_6` |
 
 Çift seçmek için üçüncü terminalde **1**, **2** veya **3** tuşuna basın.
-Windows’ta **F6**, **F7** ve **F8** aynı çiftleri sırasıyla seçer. Bu tuşlar
-RViz2 odaktayken de çalışır ve eklem modu seçilebilen operatör oturumu
-kapanınca serbest kalır. Oturum açıkken başka uygulamalar odaktayken de
-bu üç tuş operatör modunu seçer. Dizüstü klavyesinde standart F tuşu
-işlevini kullanın. Windows yardımcı işlemi, RViz2 dahil hangi pencere
-odakta olursa olsun bu tuşların kayıtlı bildirimlerini işler. Windows bir
-tuşu başka bir uygulama için ayırmışsa üç Windows kısayolu devre dışı
-kalır. Terminaldeki **1**, **2**, **3** çalışır.
-Çakışan tuşun ayrıntısı oturumun `hotkeys.log` dosyasına yazılır.
-RViz2 odağında bir F tuşuyla mod değişmezse üçüncü terminalde karşılık
-gelen sayı tuşunu kullanın.
+RViz2’nin ana penceresi odaktayken **F6**, **F7** ve **F8** aynı çiftleri
+sırasıyla seçer. RViz2 tuşu kendi penceresinde işler ve terminaldeki
+**1**, **2**, **3** ile aynı ROS mod servisini çağırır. Dizüstü
+klavyesinde standart F tuşu işlevini kullanın. Sonuçlar oturumun
+`rviz.log` dosyasında görülebilir.
 Önceki panel çalışması korunmuştur ve yalnızca
 `console --windows-com COM3 --modes --panel` açıkça istendiğinde açılır.
 Paneldeki çift düğmeleri de aynı seçimleri yapar. Tek eklem seçmek için

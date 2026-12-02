@@ -75,10 +75,8 @@ def screen_lines(directory, view, data, details=False):
         lines += [f'RViz2      {data.get("rviz", "açılıyor")} · 15 FPS hedefi']
         if data.get('selectable_modes'):
             lines += ['[1] joint_1 / joint_2   [2] joint_3 / joint_4   [3] joint_5 / joint_6']
-            if data.get('hotkeys') == 'ready':
-                lines += ['Windows    [F6] Mod 1   [F7] Mod 2   [F8] Mod 3']
-            elif data.get('hotkeys') == 'unavailable':
-                lines += ['Windows    F6–F8 kullanılamıyor · hotkeys.log']
+            if data.get('rviz') == 'çalışıyor':
+                lines += ['RViz2      [F6] Mod 1   [F7] Mod 2   [F8] Mod 3']
         panel = '[G] Panel   ' if data.get('panel') else ''
         lines += [panel + '[R] Yeniden kur   [D] Tanılama   [Q] Kapat', data.get('response', '')]
         if details:

@@ -44,13 +44,13 @@ Run the desired commands from WSL. Each manages one named shortcut.
 
 ### Joystick modes
 
-| Mode | Operator terminal | Windows shortcut | X axis | Y axis |
+| Mode | Operator terminal | RViz2 shortcut | X axis | Y axis |
 | --- | --- | --- | --- | --- |
 | 1 (default) | **1** | **F6** | `joint_1` base yaw | `joint_2` shoulder pitch |
 | 2 | **2** | **F7** | `joint_3` elbow pitch | `joint_4` roll |
 | 3 | **3** | **F8** | `joint_5` wrist pitch | `joint_6` tool roll |
 
-F6–F8 work while WSLg RViz2 has focus. Center the joystick, release the
+RViz2 handles F6–F8 in its own focused window. Center the joystick, release the
 deadman switch, then press the switch with the stick still centered before
 moving. Each mode change requires a fresh release and press. On a loss of
 communication the bridge locks. After the link returns, use **R** or
@@ -65,8 +65,9 @@ flowchart LR
   J["STM32 + physical X/Y + deadman"] -->|"USB CDC, Windows COM3"| W["PowerShell reader"]
   W -->|"WSL interop, local PTY"| B["ROS 2 STM32 bridge"]
   B -->|"Joy + fault state"| T["Simulation joystick teleop"]
-  K["Terminal 1–3 or Windows F6–F8"] --> O["Operator supervisor"]
+  K["Terminal 1–3"] --> O["Operator supervisor"]
   O -->|"Validated mode parameters"| T
+  V -->|"F6–F8, same mode service"| T
   T -->|"Bounded JointTrajectory"| C["Guarded ros2_control controller"]
   U["URDF/Xacro"] --> G["Gazebo Fortress server"]
   C --> G

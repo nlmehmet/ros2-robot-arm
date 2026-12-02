@@ -99,7 +99,11 @@ route the bridge's Joy output to the existing Fortress teleop node. The bridge
 exposes joystick input, paired-mode diagnostics, and a rearm service.
 The paired teleop uses standard ROS parameters for selection. Both desktop
 launchers start on the base/shoulder pair. The three-terminal launcher also
-allows pair selection from its operator terminal and Windows F6–F8.
+allows pair selection from its operator terminal and RViz2 F6–F8. Bringup
+loads an RViz display plugin only for a selectable-mode operator session.
+The plugin binds Qt shortcuts to the RViz window and calls the same atomic
+mode parameter service as the terminal. The static RViz configuration still
+serves fixed-pair and reference visualization launches.
 A bounded position-only trajectory carries both active axes.
 The operator supervisor samples joint state and ROS diagnostics for all three
 terminal views and the operator panel. Individual selection uses X. Manual

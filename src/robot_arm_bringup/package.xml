@@ -7,6 +7,11 @@
   <!-- Maintainer contact is a placeholder; confirm before releasing. -->
   <license>Apache-2.0</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <build_depend>qtbase5-dev</build_depend>
+  <depend>pluginlib</depend>
+  <depend>rcl_interfaces</depend>
+  <depend>rclcpp</depend>
+  <depend>rviz_common</depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>ros2launch</exec_depend>
@@ -29,7 +34,6 @@
   <test_depend>builtin_interfaces</test_depend>
   <test_depend>control_msgs</test_depend>
   <test_depend>diagnostic_msgs</test_depend>
-  <test_depend>rcl_interfaces</test_depend>
   <test_depend>controller_manager_msgs</test_depend>
   <test_depend>trajectory_msgs</test_depend>
   <test_depend>ament_cmake_pytest</test_depend>

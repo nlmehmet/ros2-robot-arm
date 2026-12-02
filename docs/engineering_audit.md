@@ -6,7 +6,7 @@ The candidate targets Windows 11 WSL2, Ubuntu 22.04, ROS 2 Humble and
 Gazebo Fortress 6.18.0. It actuates a simulation only. The operator
 supervisor owns one Fortress server and its controller manager, an
 optional COM3 relay and RViz2. The two monitoring terminals read the
-same supervisor's snapshot. Terminal 1–3 and Windows F6–F8 select
+same supervisor's snapshot. Terminal 1–3 and RViz2 F6–F8 select
 the same ROS mode parameters. The default pair is J1/J2.
 
 | Subsystem | Audit finding |
@@ -31,9 +31,9 @@ See the [model drawing](reference_robot_model.md#technical-reference-drawing),
   change. Terminal key 3 still worked. A follow-up Windows trace captured
   actual `WM_HOTKEY` notifications for all three keys with the RViz2
   RemoteApp focused. The helper discarded those notifications whenever a
-  WSLg window had focus and depended on sampled key state. It now processes
-  the queued notifications regardless of focus. Registered combinations,
-  repeat suppression, the helper lease and ROS interlocks are preserved.
+  WSLg window had focus and depended on sampled key state. A historical
+  revision processed the queued notifications regardless of focus. The
+  native RViz2 integration below removes that whole Windows input path.
 - The reported near-zero elbow angle was captured with Mod 3 selected.
   Sustained physical Mod 2 input subsequently crossed that angle in both
   directions without a stall or tolerance abort. No model or control
@@ -78,7 +78,7 @@ The recorded angles are Gazebo feedback driven by a real STM32 joystick.
 The earlier static RViz screenshot and the PTY GIF retain their original
 capture methods. The screenshot and GIF are linked in the [README](../README.md).
 
-### Physical hotkey recurrence check
+### Historical Windows hotkey recurrence check
 
 The same Windows desktop shortcut started three independent sessions. The
 operator used the physical laptop keyboard. Windows notifications, foreground
@@ -96,7 +96,32 @@ The port reopened and the operator used R with the deadman released. After
 the hotkey check and a deliberate fresh press, physical X input moved the
 simulated base +34.39°. Keystrokes alone issued no trajectory waypoints. All
 three sessions shut down cleanly, and Windows allowed all three registrations
-again after the final shutdown.
+again after the final shutdown. A subsequent operator report found another
+miss. These historical checks apply to the retired Windows helper.
+
+### Native RViz2 mode shortcuts
+
+The latest reported interruption was not captured live. The saved session
+showed a ready Windows helper, accepted mode changes and healthy COM3
+feedback before its last snapshot. A new legacy session passed the short
+reproduction. When the Windows registration helper was stopped for a
+diagnostic, X11 captured physical KeyPress events for all three keys in
+the RViz2 window. This directly verified the input route used by the new
+Qt window shortcuts. The RViz plugin sends only the existing atomic
+mode and individual-selection parameters. The teleop node still owns all
+movement interlocks. The paired operator launch creates its RViz config
+from the existing reference view; reference and fixed-pair launches keep
+using the unchanged static configuration.
+
+The physical laptop keyboard and RViz service log matched 14 accepted
+F6/F7/F8 presses over three starts using the same desktop shortcut. The
+operator snapshots also captured the resulting mode in 13 cases. One
+rapid intermediate change was between snapshot samples. Focus changes
+and a physical F7 press in Chrome were also checked; the latter issued
+no robot mode request. Terminal keys 1–3 still selected their pairs.
+With the deadman held across an RViz mode change, full physical X
+deflection issued no trajectory command. A fresh centered press after
+release then moved simulated J5 +22.79°. The sessions shut down cleanly.
 
 ## Desktop and camera acceptance
 
@@ -117,9 +142,7 @@ Move Camera tool, the live arm at a nonzero pose and the displayed 15 fps.
   explicit rearm and held-button protection. These checks are distinct
   from physical keyboard and device evidence.
 - Loopback-only WSL allowed headless startup and shutdown with built
-  packages. The Windows hotkey helper registered locally and released
-  registrations after normal exit or supervisor loss. No external
-  runtime service was needed.
+  packages. RViz2 mode selection uses the existing local ROS service.
 - Existing hosted firmware validation checked the wire codec and built ARM
   binaries. No firmware was flashed during this audit.
 

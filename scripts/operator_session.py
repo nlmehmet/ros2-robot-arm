@@ -19,10 +19,10 @@ from rclpy.signals import SignalHandlerOptions
 from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import JointState
 from std_srvs.srv import Trigger
+import yaml
 
 from create_windows_launcher import open_monitor_windows
 from operator_display import Screen, keyboard, screen_lines
-from operator_hotkeys import WindowsModeHotkeys
 from operator_monitor import OperatorMonitor, write_snapshot
 from operator_panel import OperatorPanel
 
@@ -56,6 +56,19 @@ def kernel_snapshot(path):
             )
         except subprocess.TimeoutExpired:
             output.write('Kernel journal query timed out\n')
+
+
+def rviz_config(directory, mode_keys):
+    source = Path(get_package_share_directory('robot_arm_description')) / 'rviz/reference_arm.rviz'
+    if not mode_keys:
+        return source
+    config = yaml.safe_load(source.read_text())
+    config['Visualization Manager']['Displays'].append({
+        'Class': 'robot_arm_bringup/ModeShortcuts', 'Name': 'Joystick mode shortcuts', 'Enabled': True,
+    })
+    destination = directory / 'rviz-operator.rviz'
+    destination.write_text(yaml.safe_dump(config, sort_keys=False))
+    return destination
 
 
 def wait_for_graph(node, launch, stopping, serial_input):
@@ -119,8 +132,7 @@ def run_session(args):
 
     signal.signal(signal.SIGINT, request_stop)
     signal.signal(signal.SIGTERM, request_stop)
-    relay = launch = rviz = acceptance = monitor_node = panel = hotkeys = None
-    hotkey_status = None
+    relay = launch = rviz = acceptance = monitor_node = panel = None
     directory = args.directory.resolve()
     print(f'Session logs: {directory}', flush=True)
     kernel_snapshot(directory / 'kernel-start.log')
@@ -174,7 +186,7 @@ def run_session(args):
             report(ready)
             if not args.headless and (os.getenv('DISPLAY') or os.getenv('WAYLAND_DISPLAY')):
                 if shutil.which('rviz2'):
-                    config = Path(get_package_share_directory('robot_arm_description')) / 'rviz/reference_arm.rviz'
+                    config = rviz_config(directory, args.console and args.paired)
                     rviz = spawn(['rviz2', '-d', str(config), '--ros-args', '-p', 'use_sim_time:=true'], 'rviz.log')
                 else:
                     report('RViz is unavailable. Fortress is running headless.')
@@ -199,13 +211,6 @@ def run_session(args):
                     except (ImportError, RuntimeError, OSError) as error:
                         monitor.response = f'Operatör paneli açılamadı · {error}'
                 monitor.panel = panel is not None
-                if args.paired and shutil.which('powershell.exe'):
-                    try:
-                        hotkeys = WindowsModeHotkeys(directory / 'hotkeys.log')
-                        hotkey_status = 'starting'
-                    except OSError as error:
-                        hotkey_status = 'unavailable'
-                        report(f'Windows mode hotkeys unavailable: {error}')
             next_display = 0
             with keyboard() if monitor else nullcontext() as read_key:
                 while not stopping and launch.poll() is None:
@@ -221,18 +226,6 @@ def run_session(args):
                     if monitor:
                         monitor.tick()
                         key = read_key().lower()
-                        if hotkeys is not None:
-                            try:
-                                windows_key = hotkeys.read_key()
-                                if hotkeys.ready and hotkey_status != 'ready':
-                                    hotkey_status = 'ready'
-                                    report('Windows F6–F8 registered.')
-                                key = key or windows_key
-                            except (OSError, RuntimeError) as error:
-                                hotkeys.close()
-                                hotkeys = None
-                                hotkey_status = 'unavailable'
-                                report(f'Windows mode hotkeys unavailable: {error}. See hotkeys.log.')
                         if key == 'q':
                             stopping = True
                             continue
@@ -242,7 +235,6 @@ def run_session(args):
                             monitor.key(key)
                         if time.monotonic() >= next_display:
                             data = monitor.snapshot(bool(rviz))
-                            data['hotkeys'] = hotkey_status
                             write_snapshot(directory, data)
                             screen.show(screen_lines(directory, 'operator', data, monitor.details))
                             if panel is not None:
@@ -256,8 +248,6 @@ def run_session(args):
             report(str(error))
             return 1
         finally:
-            if hotkeys is not None:
-                hotkeys.close()
             if panel is not None:
                 panel.close()
             if monitor_node is not None:
