@@ -9,7 +9,9 @@ $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $serial = [IO.Ports.SerialPort]::new($Port, 115200, 'None', 8, 'One')
 $serial.DtrEnable = $true
-$serial.ReadTimeout = 500
+# Inspect a gap before WSL's 250 ms forwarding deadline. The Windows
+# reader still allows 500 ms since its last successful COM read.
+$serial.ReadTimeout = 100
 $exitCode = 0
 $operation = 'PnP ownership'
 $total = 0
@@ -35,6 +37,8 @@ try {
     $heartbeat = [byte[]]::new(64)
     $keepalive = $inputStream.ReadAsync($heartbeat, 0, $heartbeat.Length)
     $lastHeartbeat = [Diagnostics.Stopwatch]::StartNew()
+    $lastRead = [Diagnostics.Stopwatch]::StartNew()
+    $reportedGap = $false
     $buffer = [byte[]]::new(256)
     while ($true) {
         $operation = 'WSL heartbeat'
@@ -48,7 +52,19 @@ try {
             throw 'WSL relay heartbeat expired'
         }
         $operation = 'COM read'
-        $count = $serial.Read($buffer, 0, $buffer.Length)
+        try {
+            $count = $serial.Read($buffer, 0, $buffer.Length)
+        } catch [TimeoutException] {
+            if ($lastRead.ElapsedMilliseconds -ge 500) { throw }
+            if (-not $reportedGap) {
+                [Console]::Error.WriteLine(('{0:o} COM read gap: {1} ms without bytes after {2} received bytes' -f
+                    [DateTimeOffset]::UtcNow, $lastRead.ElapsedMilliseconds, $total))
+                $reportedGap = $true
+            }
+            continue
+        }
+        $lastRead.Restart()
+        $reportedGap = $false
         $total += $count
         $operation = 'WSL pipe write'
         $write = $outputStream.WriteAsync($buffer, 0, $count)

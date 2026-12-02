@@ -18,14 +18,14 @@ TITLES = {
     'simulation': '2 - ROS 2 | Gazebo ve Kontrolcüler',
     'operator': '3 - RViz2 | Operatör',
 }
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def wsl_arguments(command):
     distro = os.environ.get('WSL_DISTRO_NAME')
     if not distro:
         raise RuntimeError('Run inside the target WSL distribution.')
-    root = Path(__file__).resolve().parent.parent
-    return ['--distribution', distro, '--cd', str(root), '--exec', *command]
+    return ['--distribution', distro, '--cd', str(ROOT), '--exec', *command]
 
 
 def terminal_arguments(view, command):
@@ -59,23 +59,31 @@ if (-not (Test-Path -LiteralPath $terminal)) { throw 'Windows Terminal (wt.exe) 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--windows-com', default='COM3')
-    parser.add_argument('--three-terminals', action='store_true')
+    view = parser.add_mutually_exclusive_group()
+    view.add_argument('--three-terminals', action='store_true')
+    view.add_argument('--source-files', action='store_true')
     args = parser.parse_args()
     if not re.fullmatch(r'COM[1-9][0-9]{0,2}', args.windows_com):
         parser.error('expected a Windows serial port such as COM3')
     command = ['bash', 'scripts/armctl.sh', 'console' if args.three_terminals else 'start',
                '--windows-com', args.windows_com]
     previous_arguments = ''
-    if args.three_terminals:
+    description = 'Start headless Gazebo, RViz and the STM32 joystick. Press Ctrl+C to stop.'
+    if args.source_files:
+        folder = subprocess.check_output(['wslpath', '-w', str(ROOT)], text=True).strip()
+        argument_string = '"' + folder + '"'
+        name = 'ROS 2 Robot Arm - Kaynak Dosyalar.lnk'
+        target = "Join-Path $env:WINDIR 'explorer.exe'"
+        description = 'Open the local WSL project directory in File Explorer.'
+    elif args.three_terminals:
         previous_arguments = subprocess.list2cmdline(terminal_arguments('operator', command))
-        arguments = terminal_arguments('operator', [*command, '--modes'])
+        argument_string = subprocess.list2cmdline(terminal_arguments('operator', [*command, '--modes']))
         name = 'ROS 2 Robot Arm - 3 Terminals.lnk'
         target = "Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps/wt.exe'"
     else:
-        arguments = wsl_arguments(command)
+        argument_string = subprocess.list2cmdline(wsl_arguments(command))
         name = 'ROS 2 Robot Arm.lnk'
         target = "Join-Path $env:WINDIR 'System32/wsl.exe'"
-    argument_string = subprocess.list2cmdline(arguments)
     command = f"""
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -102,7 +110,7 @@ if (Test-Path -LiteralPath $path) {{
 }} else {{
     $shortcut.TargetPath = $target
     $shortcut.Arguments = $arguments
-    $shortcut.Description = 'Start headless Gazebo, RViz and the STM32 joystick. Press Ctrl+C to stop.'
+    $shortcut.Description = {ps_literal(description)}
     $shortcut.Save()
 }}
 [Console]::WriteLine($path)
