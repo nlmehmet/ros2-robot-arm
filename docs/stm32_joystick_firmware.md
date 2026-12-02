@@ -155,3 +155,13 @@ focused ROS-side STM32 regression targets passed. The Humble control package
 built successfully.
 Physical flashing, USB enumeration, ADC readings, USB timing and the
 Windows-to-Oracle relay were not verified on hardware.
+
+## Local WSL2 operator route
+
+For the local demonstration keep the STM32 under Windows `usbser` ownership
+and use its detected COM port. COM3 was the tested assignment. Do not attach
+the device to WSL with USB/IP while using the Windows COM relay. The existing
+PowerShell reader uses an exclusive COM handle with DTR asserted and passes
+raw CDC bytes through WSL interop to a private Linux PTY. Frame CRC, sequence
+and watchdog enforcement remain in the Linux receiver. Restoring transport
+does not rearm movement. See [operator recovery](operator_tools.md#windows-com-input-on-the-same-wsl2-computer).

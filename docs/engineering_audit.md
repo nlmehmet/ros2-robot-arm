@@ -1,0 +1,170 @@
+# Stabilization engineering audit
+
+## Scope and implementation
+
+The candidate targets Windows 11 WSL2, Ubuntu 22.04, ROS 2 Humble and
+Gazebo Fortress 6.18.0. It actuates a simulation only. The operator
+supervisor owns one Fortress server and its controller manager, an
+optional COM3 relay and RViz2. The two monitoring terminals read the
+same supervisor's snapshot. Terminal 1–3 and Windows F6–F8 select
+the same ROS mode parameters. The default pair is J1/J2.
+
+| Subsystem | Audit finding |
+| --- | --- |
+| Firmware | PA0/PA1 read X/Y, PB0 is active low, CDC sends signed axes, button bits, sequence and CRC at a nominal 20 ms frame interval. Firmware source is unchanged and the physical board was not reflashed. |
+| Transport | Windows owns COM3 through `usbser`. The exclusive reader forwards bytes through local WSL interop into a private PTY. A bounded retry does not clear the ROS fault latch. |
+| Teleop and controller | Physical input requires centered release and fresh press. A mode change holds until the previous bounded waypoint expires. The input watchdog uses steady time. The trajectory controller validates partial and full requests against the URDF bounds with 0.02 rad interior clearance. |
+| Model | Links are uniform cylinders with center-of-mass frames at half-length. Simulation multiplies each mass and inertia component by 0.25 at fixed geometry and gravity −9.81 m/s². Collision cylinders match the visuals, with an anchored base. There is no calibrated joint friction, load, actuator torque-speed curve or hardware collision qualification. |
+| J3 and tolerances | J3 rotates around local Y with model limits ±2 rad, 1 rad/s and 4 N·m. Its interior bounds are ±1.98 rad. Controller goal tolerance is 0.02 rad per joint and goal time is 1.0 s. The audit preserves these values. |
+| View and operator | Orbit uses the existing saved distance, focal point, pitch and yaw with a 15 FPS target. Move Camera is listed first. The source-files shortcut resolves the checkout through `wslpath`. |
+| Repository | Reviewed scope since `932a574`. No tracked build/install directories, session logs, desktop link binaries, private keys or matching token patterns were found in the scanned tree. The published media are deliberate proof artifacts. Runtime paths are computed locally. |
+
+See the [model drawing](reference_robot_model.md#technical-reference-drawing),
+[wiring](stm32_joystick_firmware.md) and [operator instructions](joystick_operator_tr.md).
+
+## Observed defects and corrections
+
+- The simple and three-terminal launch paths previously selected different
+  X/Y behavior. Both start on J1/J2. The three-terminal shortcut enables
+  the other two pairs and keeps the simple shortcut available.
+- Physical F-key codes reached Windows, and the registered keys worked
+  with a native Windows application focused. With RViz2's WSLg RemoteApp
+  window focused, the original notification path missed the same physical
+  keys. The helper now reads only fresh F6–F8 key edges in that window
+  class. Native Windows applications still use registered hotkeys.
+  Mode requests use the same ROS service and interlocks. In the final
+  guided session the native observer saw several F8 presses with the
+  WSLg RViz window focused, but the mode did not change until operator
+  terminal key 3 was used. The baseline RViz-focused successes are
+  retained as evidence. The new intermittent miss remains open because
+  the specific delivery failure was not isolated.
+- The reported near-zero elbow angle was captured with Mod 3 selected.
+  Sustained physical Mod 2 input subsequently crossed that angle in both
+  directions without a stall or tolerance abort. No model or control
+  limit was changed.
+- The Windows serial read timeout was 500 ms, longer than the 250 ms WSL
+  forwarding deadline. A silent COM read could therefore appear only
+  as a WSL timeout. The reader now reports the first short native
+  read gap, keeps its 500 ms failure budget, and checks its interop
+  heartbeat between read attempts. The WSL deadline, ROS watchdog,
+  retries and explicit rearm policy are preserved.
+
+## Physical-device evidence
+
+| Test | Evidence |
+| --- | --- |
+| Independent directions and diagonal | Four physical STM32 stick directions moved the selected base or shoulder. A diagonal sent both names in one trajectory and measured J1 +3.02° and J2 −3.56°. |
+| Elbow | Physical X input in Mod 2 measured −2.40° to +62.53°, then returned through −2.40° and reached −39.83°. |
+| RViz-focused hotkeys | Physical laptop F6, F7 and F8 selected modes 1, 2 and 3. Post-selection physical joystick samples measured J1 +29.39°, J3 +31.89° and J6 +8.24°. |
+| Deadman and COM fault | Release stopped new trajectories. A COM3 loss latched the link. Transport reopen did not resume motion. With operator authorization, one explicit rearm awaited a fresh released sample before a deliberate press restored control. |
+| Six-joint final acceptance | The final guided session measured independent single-axis commands and matching Gazebo motion on all six joints. See the measurements below. |
+| COM3 supervised window | 621.4 seconds with 3,099 current healthy samples. No relay gap, retry or ROS watchdog latch was logged in this window. Long-term reliability remains unresolved. |
+
+The final guided physical run recorded the following representative intervals.
+Each interval contained a pressed deadman, the other axis inside the 0.10
+dead zone, and a one-joint trajectory. The positions are sampled Gazebo
+feedback during the interval, in degrees.
+
+| Joint | Mode and axis | Start | End | Change |
+| --- | --- | ---: | ---: | ---: |
+| J1 | 1 X+ | +57.51° | +82.30° | +24.78° |
+| J2 | 1 Y+ | −56.61° | −43.97° | +12.64° |
+| J3 | 2 X+ | +0.69° | +33.96° | +33.27° |
+| J4 | 2 Y− | 0.00° | −19.99° | −19.99° |
+| J5 | 3 X+ | +0.01° | +36.19° | +36.18° |
+| J6 | 3 Y− | −0.20° | −28.85° | −28.66° |
+
+This table verifies each physical input path. Full bidirectional coverage
+for all six joints is from the synthetic PTY regression. The separate
+physical J1/J2 and J3 evidence above covers both directions.
+
+The recorded angles are Gazebo feedback driven by a real STM32 joystick.
+The earlier static RViz screenshot and the PTY GIF retain their original
+capture methods. The screenshot and GIF are linked in the [README](../README.md).
+
+## Desktop and camera acceptance
+
+The existing three-terminal shortcut started COM3, headless Fortress and
+RViz2 and was closed cleanly after supervision. The original single-terminal
+shortcut started the fixed J1/J2 mode. Windows Explorer opened the exact
+local WSL checkout through the existing source-files shortcut. The
+[local RViz screenshot](media/rviz-wsl2-operator.png) shows the selected
+Move Camera tool, the live arm at a nonzero pose and the displayed 15 fps.
+
+## Automated and offline evidence
+
+- Five ROS packages built on the WSL2 host. The latest structural suite
+  passed 19 checks. The targeted `joystick_pairs` colcon regression passed
+  after the hotkey integration.
+- The synthetic PTY regression exercised all six joints bidirectionally,
+  paired simultaneous input, software-limit recovery, fault latching,
+  explicit rearm and held-button protection. These checks are distinct
+  from physical keyboard and device evidence.
+- Loopback-only WSL allowed headless startup and shutdown with built
+  packages. The Windows hotkey helper registered locally and released
+  registrations after normal exit or supervisor loss. No external
+  runtime service was needed.
+- Existing hosted firmware validation checked the wire codec and built ARM
+  binaries. No firmware was flashed during this audit.
+
+## COM3 reliability and rclpy report
+
+Historical native Windows logs captured `0x800703E3` on COM read, with
+some faults near sleep or resume and other faults without a matching
+power event in the queried interval. This Windows code identifies
+cancelled I/O and does not identify the initiator. The later physical
+hotkey test also recorded a WSL serial stream timeout with no matched
+power event. A native timing marker can now separate a silent COM read
+from a gap observed only at WSL. The available evidence does not
+identify a hardware, driver or sleep root cause for every failure.
+The supervised 621.4-second window on the updated reader included the
+physical six-joint sequence and subsequent idle time with the switch
+released. All 3,099 sampled operator snapshots reported healthy reception.
+The relay and bridge logs did not record a read gap, reconnect attempt
+or fault latch in that session. This measurement demonstrates a bounded
+session and does not reproduce or resolve the intermittent Windows fault.
+
+The reported subscription `RuntimeError` has no matching traceback
+in the retained normal-session logs. The distinct local diagnostic
+observer traceback captured during a manual SIGINT ends in
+`KeyboardInterrupt` inside `rclpy.spin_once`. That observer is a
+temporary test process outside the operator stack. The production
+supervisor owns ROS nodes in a single thread, destroys them after
+leaving the spin loop, then shuts down its ROS context. Active
+controller and joint feedback during the physical tests give no
+evidence of a normal-operation subscription failure. The exact
+reported exception remains unclassified pending its full traceback
+and whether it occurred during operation or shutdown.
+
+## Publication review
+
+Keep the default branch and the remote branches with unique work.
+The reviewed original remote inventory contains 21 branch heads.
+Seventeen non-main branches are ancestors of main. Before removing one
+in a separate review, check its PR, tags, links and workflows. The merged
+cleanup candidates are:
+
+- CI: `ci/ros-humble-simulation-validation`, `ci/stm32-offline-validation`.
+- Documentation: `docs/portfolio-readiness`, `docs/rviz-visual-evidence`.
+- Implementation history: `feat/headless-gazebo-smoke`,
+  `feat/phase2b-gazebo-control`, `feat/phase3-motion-fault-tests`,
+  `feat/phase4-sim-joystick`, `feat/phase5-stm32-buffered-transport`,
+  `feat/phase5-stm32-host-mock`, `feat/phase5-stm32-serial-transport`,
+  `feat/phase5-stm32-watchdog`, `feat/reference-6dof-description`,
+  `feat/ros2-humble-scaffold` and `feat/simulation-operator-tools`.
+- Integration and test history: `integration/portfolio-simulation` and
+  `test/portfolio-demo-evidence`.
+
+Keep these three branch heads because their commits are absent from main:
+
+| Branch | Unique commits relative to main | Disposition |
+| --- | ---: | --- |
+| `evidence/rviz-46492980382` | 1 | Preserve the original reviewed screenshot evidence commit |
+| `review/oracle-arm64-readiness` | 2 | Preserve Oracle runtime evidence and the remote relay work |
+| `test/oracle-runtime-readiness` | 2 | Preserve separate Oracle readiness checks |
+
+Check references again after any future merges. No branch deletion is part of this audit.
+
+The [draft release notes](release_v1.0.0_draft.md) list classroom
+presentation and distribution gates. No release or tag is published by
+this audit.

@@ -97,8 +97,9 @@ The [STM32 joystick bridge](stm32_joystick_protocol.md#ros-2-bridge) in
 feeds the variable-length joystick stream into the C++17 receiver. Bringup can
 route the bridge's Joy output to the existing Fortress teleop node. The bridge
 exposes joystick input, paired-mode diagnostics, and a rearm service.
-The opt-in paired teleop uses the standard ROS parameter service for its
-mode selector. The desktop launchers default to a fixed base/shoulder pair.
+The paired teleop uses standard ROS parameters for selection. Both desktop
+launchers start on the base/shoulder pair. The three-terminal launcher also
+allows pair selection from its operator terminal and Windows F6–F8.
 A bounded position-only trajectory carries both active axes.
 The operator supervisor samples joint state and ROS diagnostics for all three
 terminal views and the operator panel. Individual selection uses X. Manual
@@ -109,5 +110,6 @@ actuation remains disabled. See the [Turkish operator guide](joystick_operator_t
 
 The [STM32F103C8T6 joystick firmware](stm32_joystick_firmware.md) has a
 standalone ARM build outside colcon. It samples the joystick locally and sends
-the same versioned input frames over USB CDC. A Windows USB host can relay the
-raw stream to the VM through an SSH tunnel and a Linux PTY.
+the same versioned input frames over USB CDC. The local Windows reader forwards
+COM bytes to a private Linux PTY over WSL interop. An optional remote VM
+workflow can instead relay raw bytes through an SSH tunnel.

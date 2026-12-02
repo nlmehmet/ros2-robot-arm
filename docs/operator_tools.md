@@ -37,7 +37,8 @@ Keep the STM32 connected to Windows as COM3 and close other COM3 readers. If USB
 bash scripts/armctl.sh start --windows-com COM3
 ```
 
-Windows PowerShell checks that the STM32 (VID:PID 1209:0001) is present on the requested COM port, then opens it exclusively at 115200 baud with DTR asserted. WSL interop forwards the raw bytes over stdout into a private PTY. A heartbeat on interop stdin expires the Windows reader if WSL goes away, even if Windows ignores the broken stdout pipe. This path needs WSL interop and a Windows COM driver. It uses no network port, extra serial package, firmware change or USB/IP attachment. `relay.log` distinguishes PnP discovery, COM open, COM read, interop heartbeat and pipe write errors.
+Windows PowerShell checks that the STM32 (VID:PID 1209:0001) is present on the requested COM port, then opens it exclusively at 115200 baud with DTR asserted. WSL interop forwards the raw bytes over stdout into a private PTY. A heartbeat on interop stdin expires the Windows reader if WSL goes away, even if Windows ignores the broken stdout pipe. The reader logs its first native COM read gap before the WSL forwarding
+deadline when that gap is visible on Windows. This path needs WSL interop and a Windows COM driver. It uses no network port, extra serial package, firmware change or USB/IP attachment. `relay.log` distinguishes PnP discovery, COM open, COM read, interop heartbeat and pipe write errors.
 
 Run `python3 scripts/create_windows_launcher.py --windows-com COM3` inside WSL to install the **ROS 2 Robot Arm** shortcut on the current Windows desktop. Double-click it to open one operator console and RViz. Press Ctrl+C in the operator console to stop. The installer keeps an existing shortcut if it matches and reports an error if it points elsewhere. Move or reinstall the shortcut if the checkout moves.
 

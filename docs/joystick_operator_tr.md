@@ -51,6 +51,8 @@ bu üç tuşun yeni basışlarını doğrudan okur. Windows bir tuşu başka bir
 uygulama için ayırmışsa üç Windows kısayolu devre dışı kalır, terminaldeki
 **1**, **2**, **3** çalışır.
 Çakışan tuşun ayrıntısı oturumun `hotkeys.log` dosyasına yazılır.
+RViz2 odağında bir F tuşuyla mod değişmezse üçüncü terminalde karşılık
+gelen sayı tuşunu kullanın.
 Önceki panel çalışması korunmuştur ve yalnızca
 `console --windows-com COM3 --modes --panel` açıkça istendiğinde açılır.
 Paneldeki çift düğmeleri de aynı seçimleri yapar. Tek eklem seçmek için
@@ -139,3 +141,20 @@ kullanın. Panel altı tek eklemi sırayla sınar. Her adımda canlı joystick
 verisi, yayımlanan yörünge ve
 ölçülen hareket eşleştirilir. Sonuçlar oturum dizinindeki
 `panel-acceptance.jsonl` dosyasındadır.
+
+## Sunum akışı
+
+1. STM32’yi Windows COM bağlantısıyla takın. Çubuk ortada ve deadman
+   bırakılmışken üç terminalli kısayolu açın.
+2. Birinci terminalde X/Y, bağlantı ve deadman’i, ikinci terminalde altı
+   eklem açısını gösterin. RViz2’de **Move Camera** ile modeli döndürün.
+3. RViz2 odaktayken F6, F7 ve F8 ile çiftleri seçin. Her geçişte ortada yeni
+   deadman basışı yaparak her iki eksenin etkisini gösterin.
+4. Son harekette deadman’i bırakın ve komutların durduğunu gösterin. Sunumu
+   bitirirken üçüncü terminalde **Q** ile kapatın.
+5. Kaynakları göstermek için **ROS 2 Robot Arm - Kaynak Dosyalar** kısayolunu
+   kullanın. Aynı kısayolu `python3 scripts/create_windows_launcher.py
+   --source-files` komutuyla oluşturabilirsiniz.
+
+Kurulu ortam çevrimdışı kullanılabilir. COM3 kesintisi olursa güvenlik
+kilidini koruyun ve yukarıdaki açık yeniden kurma adımlarını izleyin.
