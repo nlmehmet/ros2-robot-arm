@@ -65,8 +65,10 @@ def main():
         parser.error('expected a Windows serial port such as COM3')
     command = ['bash', 'scripts/armctl.sh', 'console' if args.three_terminals else 'start',
                '--windows-com', args.windows_com]
+    previous_arguments = ''
     if args.three_terminals:
-        arguments = terminal_arguments('operator', command)
+        previous_arguments = subprocess.list2cmdline(terminal_arguments('operator', command))
+        arguments = terminal_arguments('operator', [*command, '--modes'])
         name = 'ROS 2 Robot Arm - 3 Terminals.lnk'
         target = "Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps/wt.exe'"
     else:
@@ -86,9 +88,16 @@ $shortcut = $shell.CreateShortcut($path)
 $target = {target}
 if (-not (Test-Path -LiteralPath $target)) {{ throw "Launcher target unavailable: $target" }}
 $arguments = {ps_literal(argument_string)}
+$previousArguments = {ps_literal(previous_arguments)}
 if (Test-Path -LiteralPath $path) {{
-    if ($shortcut.TargetPath -ne $target -or $shortcut.Arguments -cne $arguments) {{
+    if ($shortcut.TargetPath -ne $target -or
+        ($shortcut.Arguments -cne $arguments -and
+         (-not $previousArguments -or $shortcut.Arguments -cne $previousArguments))) {{
         throw "A different shortcut already exists at $path"
+    }}
+    if ($shortcut.Arguments -cne $arguments) {{
+        $shortcut.Arguments = $arguments
+        $shortcut.Save()
     }}
 }} else {{
     $shortcut.TargetPath = $target

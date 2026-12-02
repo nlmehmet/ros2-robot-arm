@@ -1,14 +1,15 @@
 # İki eksenli joystick ve isteğe bağlı eklem modları
 
 Windows masaüstündeki **ROS 2 Robot Arm - 3 Terminals** kısayolunu açın.
-Kısayolu yeniden oluşturmak için WSL içinde çalışma dizininden
+Kısayolu oluşturmak veya önceki sürümünü güncellemek için WSL içinde çalışma dizininden
 `python3 scripts/create_windows_launcher.py --three-terminals` çalıştırın.
 Bu görünüm Windows Terminal kullanır. İsterseniz WSL terminalinden
-`bash scripts/armctl.sh console --windows-com COM3` ile de açabilirsiniz.
+`bash scripts/armctl.sh console --windows-com COM3 --modes` ile de açabilirsiniz.
 Mevcut **ROS 2 Robot Arm** kısayolu tek terminal akışını korur.
-İki kısayol da varsayılan olarak X eksenini `joint_1` taban dönüşüne ve
-Y eksenini `joint_2` omuz hareketine bağlar. Eksenleri ayrı ayrı veya
-birlikte kullanabilirsiniz. İki kısayoldan yalnızca birini aynı anda açın.
+İki kısayol da X ekseni `joint_1` taban dönüşüne, Y ekseni `joint_2`
+omuz hareketine bağlı olarak açılır. Üç terminalli kısayol Mod 1 ile başlar
+ve üçüncü terminalden eklem çifti değiştirilebilir. Eksenleri ayrı ayrı
+veya birlikte kullanabilirsiniz. İki kısayoldan yalnızca birini aynı anda açın.
 
 - **1 · STM32 COM3** canlı X/Y, deadman durumu, bağlantı durumu ve son seri
   günlüklerini gösterir. Geçerli fiziksel veri yokken eksenler boş gösterilir.
@@ -32,8 +33,7 @@ tamamlanabilir.
 
 ## İsteğe bağlı eklem seçimleri
 
-Diğer çiftleri kullanmak için
-`bash scripts/armctl.sh console --windows-com COM3 --modes` ile başlayın.
+Üç terminalli kısayolda doğrudan aşağıdaki çiftleri seçebilirsiniz.
 
 | Tuş | X ekseni | Y ekseni |
 | --- | --- | --- |
@@ -42,6 +42,15 @@ Diğer çiftleri kullanmak için
 | 3 | `joint_5` | `joint_6` |
 
 Çift seçmek için üçüncü terminalde **1**, **2** veya **3** tuşuna basın.
+Windows’ta **F6**, **F7** ve **F8** aynı çiftleri sırasıyla seçer. Bu tuşlar
+RViz2 odaktayken de çalışır ve eklem modu seçilebilen operatör oturumu
+kapanınca serbest kalır. Oturum açıkken başka uygulamalar odaktayken de
+bu üç tuş operatör modunu seçer. Dizüstü klavyesinde standart F tuşu
+işlevini kullanın. WSLg penceresi odaktayken Windows yardımcı işlemi
+bu üç tuşun yeni basışlarını doğrudan okur. Windows bir tuşu başka bir
+uygulama için ayırmışsa üç Windows kısayolu devre dışı kalır, terminaldeki
+**1**, **2**, **3** çalışır.
+Çakışan tuşun ayrıntısı oturumun `hotkeys.log` dosyasına yazılır.
 Önceki panel çalışması korunmuştur ve yalnızca
 `console --windows-com COM3 --modes --panel` açıkça istendiğinde açılır.
 Paneldeki çift düğmeleri de aynı seçimleri yapar. Tek eklem seçmek için
@@ -90,7 +99,7 @@ gibi standart parametre komutuyla değiştirilir. Panel ve mod tuşları
 
 ### Varsayılan iki eksenli fiziksel kabul
 
-2 Aralık 2026’da üç terminalli Windows kısayolu ile sabit eklem çifti
+2 Aralık 2026’da üç terminalli Windows kısayolunun önceki sürümüyle sabit eklem çifti
 başlatıldı. Fiziksel STM32 joystick verisi Windows COM3 aktarımından
 alındı. ROS joystick mesajları, kontrolcüye yayımlanan yörüngeler ve
 Gazebo eklem konumu geri bildirimi karşılaştırıldı.

@@ -22,6 +22,7 @@ from std_srvs.srv import Trigger
 
 from create_windows_launcher import open_monitor_windows
 from operator_display import Screen, keyboard, screen_lines
+from operator_hotkeys import WindowsModeHotkeys
 from operator_monitor import OperatorMonitor, write_snapshot
 from operator_panel import OperatorPanel
 
@@ -118,7 +119,8 @@ def run_session(args):
 
     signal.signal(signal.SIGINT, request_stop)
     signal.signal(signal.SIGTERM, request_stop)
-    relay = launch = rviz = acceptance = monitor_node = panel = None
+    relay = launch = rviz = acceptance = monitor_node = panel = hotkeys = None
+    hotkey_status = None
     directory = args.directory.resolve()
     print(f'Session logs: {directory}', flush=True)
     kernel_snapshot(directory / 'kernel-start.log')
@@ -197,6 +199,13 @@ def run_session(args):
                     except (ImportError, RuntimeError, OSError) as error:
                         monitor.response = f'Operatör paneli açılamadı · {error}'
                 monitor.panel = panel is not None
+                if args.paired and shutil.which('powershell.exe'):
+                    try:
+                        hotkeys = WindowsModeHotkeys(directory / 'hotkeys.log')
+                        hotkey_status = 'starting'
+                    except OSError as error:
+                        hotkey_status = 'unavailable'
+                        report(f'Windows mode hotkeys unavailable: {error}')
             next_display = 0
             with keyboard() if monitor else nullcontext() as read_key:
                 while not stopping and launch.poll() is None:
@@ -212,6 +221,18 @@ def run_session(args):
                     if monitor:
                         monitor.tick()
                         key = read_key().lower()
+                        if hotkeys is not None:
+                            try:
+                                windows_key = hotkeys.read_key()
+                                if hotkeys.ready and hotkey_status != 'ready':
+                                    hotkey_status = 'ready'
+                                    report('Windows F6–F8 registered.')
+                                key = key or windows_key
+                            except (OSError, RuntimeError) as error:
+                                hotkeys.close()
+                                hotkeys = None
+                                hotkey_status = 'unavailable'
+                                report(f'Windows mode hotkeys unavailable: {error}. See hotkeys.log.')
                         if key == 'q':
                             stopping = True
                             continue
@@ -221,6 +242,7 @@ def run_session(args):
                             monitor.key(key)
                         if time.monotonic() >= next_display:
                             data = monitor.snapshot(bool(rviz))
+                            data['hotkeys'] = hotkey_status
                             write_snapshot(directory, data)
                             screen.show(screen_lines(directory, 'operator', data, monitor.details))
                             if panel is not None:
@@ -234,6 +256,8 @@ def run_session(args):
             report(str(error))
             return 1
         finally:
+            if hotkeys is not None:
+                hotkeys.close()
             if panel is not None:
                 panel.close()
             if monitor_node is not None:
