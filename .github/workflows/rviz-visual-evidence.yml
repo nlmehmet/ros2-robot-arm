@@ -35,22 +35,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/rviz-proof"
           ros2 run xacro xacro src/robot_arm_description/urdf/reference_arm.urdf.xacro > "$RUNNER_TEMP/rviz-proof/reference.urdf"
           cp src/robot_arm_description/rviz/reference_arm.rviz "$RUNNER_TEMP/rviz-proof/reference.rviz"
-          # Use an orbit view centered on the illustrative upright model.
-          cat >> "$RUNNER_TEMP/rviz-proof/reference.rviz" <<'YAML'
-            Views:
-              Current:
-                Class: rviz_default_plugins/Orbit
-                Distance: 2.5
-                Focal Point:
-                  X: 0
-                  Y: 0
-                  Z: 0.65
-                Pitch: 0.35
-                Yaw: 0.85
-          Window Geometry:
-            Width: 1280
-            Height: 800
-          YAML
           Xvfb :99 -screen 0 1280x800x24 -nolisten tcp > "$RUNNER_TEMP/xvfb.log" 2>&1 &
           xvfb_pid=$!
           export DISPLAY=:99

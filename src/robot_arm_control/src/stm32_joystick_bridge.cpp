@@ -59,6 +59,8 @@ public:
         // Opening the port flushes queued bytes before the receiver accepts a new frame.
         receiver_.reset();
         state_ = LinkState::awaiting_sample;
+        bytes_since_sample_ = 0;
+        RCLCPP_INFO(get_logger(), "Serial port reopened; waiting for a fresh released sample");
         response->success = true;
         response->message = "Waiting for a fresh sample with all buttons released";
       });
@@ -108,17 +110,23 @@ private:
   void poll_serial()
   {
     const auto now = Clock::now();
-    auto state = receiver_.update(now, port_.connected());
+    bool connected = port_.connected();
+    auto state = receiver_.update(now, connected);
     bool accepted = false;
     if (state != LinkState::faulted) {
       // Bound the work per tick so incoming data cannot starve the watchdog or service.
       std::array<std::uint8_t, 256> bytes;
       const auto count = port_.read_bytes(bytes.data(), bytes.size());
-      const bool connected = count >= 0 && port_.connected();
+      connected = count >= 0 && port_.connected();
       state = receiver_.update(now, connected);
       if (state != LinkState::faulted) {
         for (ssize_t i = 0; i < count; ++i) {
-          accepted = receiver_.push(bytes[i], now, connected) || accepted;
+          if (receiver_.push(bytes[i], now, connected)) {
+            accepted = true;
+            bytes_since_sample_ = 0;
+          } else {
+            ++bytes_since_sample_;
+          }
         }
         state = receiver_.update(now, connected);
       }
@@ -129,13 +137,20 @@ private:
     if (new_fault) {
       port_.disconnect();
       released_ = false;
-      RCLCPP_WARN(get_logger(), "Joystick link fault latched. Call ~/rearm after restoring the link.");
+      RCLCPP_WARN(
+        get_logger(), "Joystick link fault latched: %s (%zu bytes since last accepted frame). "
+        "Call ~/rearm after restoring the link.",
+        connected ? "no fresh valid frame before watchdog deadline" : "serial port unavailable or disconnected",
+        bytes_since_sample_);
     }
 
     if (accepted) {
       const auto sample = receiver_.sample();
       // A held button must never become active after startup or rearm.
-      released_ = released_ || sample->buttons == 0;
+      if (!released_ && sample->buttons == 0) {
+        RCLCPP_INFO(get_logger(), "Fresh released sample received; deadman input enabled");
+        released_ = true;
+      }
       if (released_) {
         publish(&*sample);
         return;
@@ -171,6 +186,7 @@ private:
   const std::array<std::int64_t, 2> mapping_;
   LinkState state_{LinkState::awaiting_sample};
   bool released_{false};
+  std::size_t bytes_since_sample_{0};
   Clock::time_point next_neutral_{Clock::time_point::min()};
   rclcpp::Publisher<Joy>::SharedPtr publisher_;
   rclcpp::Service<Trigger>::SharedPtr rearm_;

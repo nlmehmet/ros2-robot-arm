@@ -1,5 +1,7 @@
 <?xml version="1.0"?>
 <robot name="reference_arm" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- Preserve geometry and inertial ratios within the 5 Nm shoulder effort limit. -->
+  <xacro:arg name="mass_scale" default="0.25"/>
   <xacro:include filename="reference_arm.urdf.xacro"/>
   <xacro:arg name="controller_config" default=""/>
   <xacro:arg name="control_plugin" default="libign_ros2_control-system.so"/>

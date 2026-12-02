@@ -46,6 +46,10 @@ bash scripts/armctl.sh start
 bash scripts/armctl.sh status
 ```
 
+On WSL2, use `bash scripts/armctl.sh start --windows-com COM3` for a locally
+attached STM32 joystick. Fortress runs headless and RViz opens at a 15 FPS
+target when available. Append `--headless` to omit RViz. Stop with Ctrl+C.
+
 See [operator tools and USB input diagnostics](docs/operator_tools.md), [firmware guide](docs/stm32_joystick_firmware.md) and [joystick protocol](docs/stm32_joystick_protocol.md). The Windows browser tool diagnoses input only; it does not command the simulated arm remotely by itself.
 
 ## Architecture

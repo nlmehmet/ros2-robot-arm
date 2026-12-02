@@ -79,6 +79,8 @@ def generate_launch_description():
             package='robot_arm_teleop', executable='sim_joystick',
             parameters=[{
                 'joint': joint, 'lower_rad': lower, 'upper_rad': upper,
+                'physical_lower_rad': float(limits[joint].attrib['lower']),
+                'physical_upper_rad': float(limits[joint].attrib['upper']),
                 'max_rate_rad_s': float(limits[joint].attrib['velocity']),
                 'axis': ParameterValue(LaunchConfiguration('joy_axis'), value_type=int),
                 'deadman_button': ParameterValue(LaunchConfiguration('joy_deadman_button'), value_type=int),

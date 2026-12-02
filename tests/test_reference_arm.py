@@ -7,6 +7,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 MODEL = Path(__file__).resolve().parents[1] / "src/robot_arm_description/urdf/reference_arm.urdf.xacro"
+SIM_MODEL = MODEL.with_name("reference_arm_sim.urdf.xacro")
 X = "{http://www.ros.org/wiki/xacro}"
 
 
@@ -53,6 +54,27 @@ class ReferenceArmTests(unittest.TestCase):
                 inertia = link.find("inertial/inertia")
                 values = [float(inertia.get(k)) for k in ("ixx", "iyy", "izz")]
                 self.assertTrue(all(math.isfinite(v) and v > 0 for v in values))
+
+    @unittest.skipUnless(shutil.which("xacro"), "xacro unavailable; check on the Ubuntu ROS VM")
+    def test_simulation_mass_and_inertia_scale_together(self):
+        def expand(model):
+            output = subprocess.check_output(["xacro", str(model)], text=True, timeout=20)
+            return ET.fromstring(output)
+
+        nominal, simulation = expand(MODEL), expand(SIM_MODEL)
+        for link in nominal.findall("link"):
+            with self.subTest(link=link.get("name")):
+                sim_link = simulation.find(f'link[@name="{link.get("name")}"]')
+                self.assertEqual(link.find("inertial/origin").attrib,
+                                 sim_link.find("inertial/origin").attrib)
+                for element in ("mass", "inertia"):
+                    for name, value in link.find(f"inertial/{element}").attrib.items():
+                        self.assertAlmostEqual(
+                            float(sim_link.find(f"inertial/{element}").get(name)), float(value) / 4,
+                        )
+        for joint in nominal.findall("joint"):
+            self.assertEqual(joint.find("limit").attrib,
+                             simulation.find(f'joint[@name="{joint.get("name")}"]/limit').attrib)
 
 
 if __name__ == "__main__":

@@ -119,7 +119,7 @@ def validate(path, first_master, unplug):
             if len(trace) < 500:
                 trace.append(row)
 
-        def observe(seconds, send=None):
+        def observe(seconds, send=None, until=None):
             deadline = time.monotonic() + seconds
             next_send = 0.0
             while time.monotonic() < deadline:
@@ -129,6 +129,8 @@ def validate(path, first_master, unplug):
                     next_send = now + 0.025
                 rclpy.spin_once(node, timeout_sec=0.005)
                 record_feedback()
+                if until is not None and until():
+                    return
 
         sequence = 0x7e7d
 
@@ -167,7 +169,10 @@ def validate(path, first_master, unplug):
         require(list(joys[-1].buttons) == [0] * 16, 'Release was not published')
 
         start = position()
-        observe(1.05, lambda: send_sample(first_master, 0x8002))
+        # Wall time only bounds the test. Keep sending valid live frames until
+        # Fortress has actually executed enough simulated motion.
+        observe(4.0, lambda: send_sample(first_master, 0x8002),
+                until=lambda: position() > start + 0.025)
         require(joys[-1].buttons[1] == joys[-1].buttons[15] == 1, 'Button mapping failed')
         require(commands and commands[-1].joint_names == ['joint_6'],
                 'Serial joystick did not command the selected simulated joint')

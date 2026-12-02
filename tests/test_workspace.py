@@ -50,7 +50,10 @@ class WorkspaceContracts(unittest.TestCase):
                 self.assertIn('@', manifest.find('maintainer').attrib['email'])
                 build = manifest.findtext('export/build_type')
                 self.assertEqual(build, EXPECTED[name])
-                self.assertIn(build, [d.text for d in manifest.findall('buildtool_depend')])
+                if build == 'ament_python':
+                    self.assertIn('python3-setuptools', [d.text for d in manifest.findall('build_depend')])
+                else:
+                    self.assertIn(build, [d.text for d in manifest.findall('buildtool_depend')])
 
     @unittest.skipIf(parse_package is None, 'catkin_pkg unavailable; run on Ubuntu with ROS development tools')
     def test_manifests_with_ros_package_parser(self):

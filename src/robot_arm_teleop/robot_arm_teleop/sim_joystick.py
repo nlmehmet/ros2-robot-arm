@@ -19,6 +19,17 @@ COMMAND_PERIOD = 0.05
 COMMAND_HORIZON = 0.20
 FEEDBACK_TIMEOUT = 0.25
 DEADZONE = 0.10
+# Fortress can report a sub-microradian numerical overshoot at a physical stop.
+STOP_FEEDBACK_EPSILON = 1e-6
+
+
+def bounded_target(position, offset, lower, upper):
+    target = position + offset
+    # A measurement in the clearance band may move inward only if the bounded
+    # step can enter the command range. Clamping an outward step would reverse it.
+    if (position < lower and target < lower) or (position > upper and target > upper):
+        return position
+    return min(upper, max(lower, target))
 
 
 class SimJoystick(Node):
@@ -35,13 +46,17 @@ class SimJoystick(Node):
         self.button = startup_parameter('deadman_button', 0)
         self.lower = startup_parameter('lower_rad', 0.0)
         self.upper = startup_parameter('upper_rad', 0.0)
+        self.physical_lower = startup_parameter('physical_lower_rad', self.lower)
+        self.physical_upper = startup_parameter('physical_upper_rad', self.upper)
         self.rate = startup_parameter('scale_rad_s', 0.4)
         max_rate = startup_parameter('max_rate_rad_s', 0.0)
         self.timeout = startup_parameter('input_timeout_s', 0.25)
         if (
             not self.joint or min(self.axis, self.button) < 0
-            or not all(map(math.isfinite, (self.lower, self.upper, self.rate, max_rate, self.timeout)))
-            or not self.lower < self.upper or not 0.0 < self.rate <= max_rate
+            or not all(map(math.isfinite, (self.physical_lower, self.physical_upper,
+                                           self.lower, self.upper, self.rate, max_rate, self.timeout)))
+            or not self.physical_lower <= self.lower < self.upper <= self.physical_upper
+            or not 0.0 < self.rate <= max_rate
             or not COMMAND_PERIOD < self.timeout <= 1.0
         ):
             raise ValueError('Invalid joystick mapping, simulation limits, rate or input timeout')
@@ -78,7 +93,8 @@ class SimJoystick(Node):
     def on_state(self, message):
         if len(message.name) == len(message.position) and message.name.count(self.joint) == 1:
             position = message.position[message.name.index(self.joint)]
-            if self.lower <= position <= self.upper:
+            if (self.physical_lower - STOP_FEEDBACK_EPSILON <= position
+                    <= self.physical_upper + STOP_FEEDBACK_EPSILON):
                 self.position = position
                 self.position_at = monotonic()
                 return
@@ -112,8 +128,9 @@ class SimJoystick(Node):
             return
         if self.direction == 0.0:
             return
-        target = self.position + self.direction * self.rate * COMMAND_HORIZON
-        target = min(self.upper, max(self.lower, target))
+        target = bounded_target(
+            self.position, self.direction * self.rate * COMMAND_HORIZON, self.lower, self.upper,
+        )
         if target == self.position:
             return
         point = JointTrajectoryPoint(positions=[target])

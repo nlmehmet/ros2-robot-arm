@@ -55,7 +55,7 @@ rosdep install --from-paths src --ignore-src --rosdistro humble -r -y
 rosdep check --from-paths src --ignore-src --rosdistro humble
 ```
 
-Both rosdep commands must succeed. Internal `robot_arm_*` dependencies are provided by this checkout; `--ignore-src` prevents installing them from apt. External runtime dependencies include xacro, robot_state_publisher, joint_state_publisher, ros2launch, launch/launch_ros, ros2_control controller packages, rclpy, sensor_msgs, trajectory_msgs, and setuptools. The interfaces scaffold reserves rosidl generator/runtime dependencies but does not yet generate interfaces. C++ library and export dependencies must be added when a library is introduced.
+Both rosdep commands must succeed. Internal `robot_arm_*` dependencies are provided by this checkout; `--ignore-src` prevents installing them from apt. External runtime dependencies include xacro, robot_state_publisher, joint_state_publisher, ros2launch, launch/launch_ros, ros2_control controller packages, rclpy, sensor_msgs, trajectory_msgs, and setuptools. The Python package also declares setuptools for its build and uses `ament_python` as its colcon build type. The interfaces scaffold reserves rosidl generator/runtime dependencies but does not yet generate interfaces. C++ library and export dependencies must be added when a library is introduced.
 
 ## 3. Validate manifests and build
 
