@@ -50,8 +50,9 @@ Run the desired commands from WSL. Each manages one named shortcut.
 | 2 | **2** | **F7** | `joint_3` elbow pitch | `joint_4` roll |
 | 3 | **3** | **F8** | `joint_5` wrist pitch | `joint_6` tool roll |
 
-RViz2 handles F6–F8 in its own focused window. Center the joystick, release the
-deadman switch, then press the switch with the stick still centered before
+In the three-terminal session, native Qt shortcuts in the focused RViz2
+window call the same atomic mode service as terminal **1–3**. Center the
+joystick, release the deadman, then press it with the stick still centered before
 moving. Each mode change requires a fresh release and press. On a loss of
 communication the bridge locks. After the link returns, use **R** or
 `bash scripts/armctl.sh rearm` and wait for a fresh released sample. The
@@ -94,14 +95,14 @@ The [tracking chart](docs/media/simulation-tracking-evidence.svg) summarizes a
 [hosted ROS integration run](https://github.com/nlmehmet/ros2-robot-arm/actions/runs/46478676562).
 These visuals retain their original capture conditions.
 
-On the WSL2 host, the real STM32 joystick drove Gazebo in all four directions
-and diagonally. In one paired-mode test the elbow traversed −39.83° to
-+62.53°. The real laptop shortcuts selected all three modes with RViz2 focused.
-The subsequent physical joystick movements measured J1 +29.39°, J3 +31.89°
-and J6 +8.24°. COM3 interrupted once in that test. The safety lock stayed
-engaged until an explicit rearm and fresh release and press. See the
+On the WSL2 host, the physical STM32 joystick drove all six simulated joints.
+Base and shoulder moved independently in all four directions and together
+diagonally. The elbow traversed −39.83° to +62.53° in a separate physical test.
+Native RViz2 accepted 14 physical F6/F7/F8 presses across three desktop starts.
+A held deadman blocked movement across mode selection. A fresh centered
+press after release then moved J5 +22.79°. See the
 [engineering audit](docs/engineering_audit.md) for physical and PTY checks,
-stability results and gaps.
+COM3 recovery evidence, stability results and limitations.
 
 ## Workspace
 

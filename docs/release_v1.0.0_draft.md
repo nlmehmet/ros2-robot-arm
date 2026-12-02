@@ -1,31 +1,45 @@
-# v1.0.0 university demonstration · draft
+# v1.0.0 university demonstration
 
-## Demonstration
+Prepared release notes. Publication and tagging await maintainer approval.
 
-Start from the three-terminal Windows shortcut with the STM32 attached over
-USB. Show the joystick axes and deadman, select the three joint pairs with
-F6–F8 while RViz2 is focused, and demonstrate independent and simultaneous X/Y.
-Use Move Camera to orbit the live six-axis model. The shorter desktop launcher
-provides base and shoulder control. The source-files launcher opens the
-checkout for the firmware and model walkthrough.
+## Highlights
 
-## Included
+- Six-joint ROS 2 Humble and Gazebo Fortress simulation for Ubuntu 22.04 on
+  Windows WSL2. The STM32F103C8T6 joystick controls the simulated arm through
+  the local Windows COM3 relay. Physical actuation remains outside scope.
+- Three joint pairs with independent and simultaneous X/Y input. Select a
+  pair with **1–3** in the operator terminal or native **F6–F8** in the
+  focused RViz2 window. Both paths use the same ROS mode service. The
+  Windows global hotkey helper was removed.
+- Three desktop shortcuts for fixed-pair operation, the selectable
+  three-terminal session, and the WSL source directory. RViz2 retains its
+  Orbit view, Move Camera tool and 15 FPS target. The installed workspace
+  runs locally offline.
+- Centered deadman release and fresh press, the input watchdog, trajectory
+  limits and explicit rearm stay in force after a COM3 interruption.
 
-ROS 2 Humble packages, a six-joint teaching model, Gazebo Fortress launch,
-STM32F103C8T6 input firmware sources, Windows/WLS operator scripts and
-a Turkish walkthrough. An existing static RViz screenshot and measured
-simulation telemetry accompany the project.
+## Verification
 
-## Release gates
+- The native RViz2 implementation accepted 14 physical F6/F7/F8 presses
+  across three starts of the same launcher, including focus changes.
+  Operator snapshots captured 13 resulting modes. One intermediate change
+  occurred between samples. The operator subsequently confirmed the
+  shortcuts during actual use.
+- A held deadman blocked movement across native mode selection. After
+  release and a fresh centered press, physical joystick input moved
+  simulated J5 +22.79°.
+- Physical joystick acceptance covered all six joints and independent and
+  diagonal base/shoulder input. The synthetic PTY regression provides the
+  separate all-joint bidirectional tests. A supervised COM3 session ran
+  621.4 seconds without a logged interruption.
 
-- Review the stabilization pull request and CI. Merge only after maintainer approval.
-- Rehearse COM3 recovery on the classroom machine. The local 10-minute
-  supervised window passed, and intermittent faults remain documented.
-- Record a presentation video and verify the classroom machine and backup
-  offline demonstration. Recheck optional paths only if presented.
-- Review license notices, provisional package contact metadata, and the
-  development USB VID/PID before distribution. A physical robot and
-  safety certification are outside the release.
+## Before publication
 
-See the [engineering audit](engineering_audit.md) for measured results and
-remaining checks. This is a draft without a Git tag or published release.
+- Review [PR #18](https://github.com/nlmehmet/ros2-robot-arm/pull/18) and its
+  GitHub Actions results. Obtain approval before merge and release.
+- Rehearse the classroom and offline backup demonstrations and record the
+  full presentation. Intermittent COM3 faults remain documented. Use
+  explicit rearm after recovery.
+- Review license notices, provisional maintainer metadata and the development
+  USB VID/PID before distribution. See the [engineering audit](engineering_audit.md)
+  for evidence and the remaining limitations.

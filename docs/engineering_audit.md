@@ -122,6 +122,8 @@ no robot mode request. Terminal keys 1–3 still selected their pairs.
 With the deadman held across an RViz mode change, full physical X
 deflection issued no trajectory command. A fresh centered press after
 release then moved simulated J5 +22.79°. The sessions shut down cleanly.
+The operator subsequently confirmed the native shortcuts during actual use.
+That confirmation is reported separately from the measured 14-press run.
 
 ## Desktop and camera acceptance
 
@@ -134,9 +136,9 @@ Move Camera tool, the live arm at a nonzero pose and the displayed 15 fps.
 
 ## Automated and offline evidence
 
-- Five ROS packages built on the WSL2 host. The latest structural suite
-  passed 19 checks. The targeted `joystick_pairs` colcon regression passed
-  after the hotkey integration.
+- Five ROS packages built during the WSL2 stabilization audit. For the
+  native RViz2 change, `robot_arm_bringup` built, 19 structural checks
+  passed, and the focused `reference_arm_launch` test passed.
 - The synthetic PTY regression exercised all six joints bidirectionally,
   paired simultaneous input, software-limit recovery, fault latching,
   explicit rearm and held-button protection. These checks are distinct
@@ -178,10 +180,10 @@ and whether it occurred during operation or shutdown.
 ## Publication review
 
 Keep the default branch and the remote branches with unique work.
-The reviewed original remote inventory contains 21 branch heads.
-Seventeen non-main branches are ancestors of main. Before removing one
-in a separate review, check its PR, tags, links and workflows. The merged
-cleanup candidates are:
+The refreshed remote inventory contains 22 branch heads, including the
+active `stabilize/wsl2-operator` branch for PR #18. Seventeen other non-main
+branches are ancestors of main. Before removing one in a separate review,
+check its PR, tags, links and workflows. The merged cleanup candidates are:
 
 - CI: `ci/ros-humble-simulation-validation`, `ci/stm32-offline-validation`.
 - Documentation: `docs/portfolio-readiness`, `docs/rviz-visual-evidence`.
@@ -204,6 +206,5 @@ Keep these three branch heads because their commits are absent from main:
 
 Check references again after any future merges. No branch deletion is part of this audit.
 
-The [draft release notes](release_v1.0.0_draft.md) list classroom
-presentation and distribution gates. No release or tag is published by
-this audit.
+The [prepared v1.0.0 release notes](release_v1.0.0_draft.md) list classroom
+presentation and distribution gates. Release and tag publication await approval.
