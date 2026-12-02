@@ -112,7 +112,7 @@ def run_session(args):
 
     signal.signal(signal.SIGINT, request_stop)
     signal.signal(signal.SIGTERM, request_stop)
-    relay = launch = rviz = None
+    relay = launch = rviz = acceptance = None
     directory = args.directory.resolve()
     print(f'Session logs: {directory}', flush=True)
     kernel_snapshot(directory / 'kernel-start.log')
@@ -165,7 +165,18 @@ def run_session(args):
                     report('RViz is unavailable. Fortress is running headless.')
             report('Simulation running. Press Ctrl+C to shut it down.')
 
+            if args.acceptance:
+                children = Path(f'/proc/{relay.pid}/task/{relay.pid}/children').read_text().split()
+                if len(children) != 1:
+                    raise RuntimeError('Cannot identify the owned serial relay for acceptance.')
+                checker = Path(__file__).with_name('check_physical_joystick.py')
+                acceptance = spawn([sys.executable, str(checker), str(directory),
+                                    children[0], '--gui'], 'acceptance.log')
+
             while not stopping and launch.poll() is None:
+                if acceptance is not None and acceptance.poll() is not None:
+                    report(f'Joystick acceptance finished with status {acceptance.returncode}. See acceptance.log.')
+                    return acceptance.returncode
                 if rviz is not None and rviz.poll() is not None:
                     report(f'RViz exited with status {rviz.returncode}. See rviz.log.')
                     rviz = None
@@ -180,6 +191,7 @@ def run_session(args):
             report(str(error))
             return 1
         finally:
+            stop_process(acceptance)
             stop_process(rviz)
             stop_process(launch)
             stop_process(relay)
@@ -212,9 +224,12 @@ def main():
     start.add_argument('--port')
     start.add_argument('--windows-port')
     start.add_argument('--headless', action='store_true')
+    start.add_argument('--acceptance', action='store_true')
     subcommands.add_parser('rearm')
     args = parser.parse_args()
     if args.command == 'start':
+        if args.acceptance and not args.windows_port:
+            parser.error('acceptance requires a Windows COM relay')
         os.environ['ROS_LOG_DIR'] = str(args.directory.resolve() / 'ros')
     rclpy.init(args=[], signal_handler_options=SignalHandlerOptions.NO)
     try:

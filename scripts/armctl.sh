@@ -10,6 +10,8 @@ Usage: bash scripts/armctl.sh COMMAND [OPTIONS]
   build          Build installed dependencies; no downloads or sudo
   start [TTY | --windows-com COM3] [--headless]
                  Start headless Fortress and RViz when a display is available
+  accept [--windows-com COM3]
+                 Run the physical joystick acceptance in a guided window
   rearm          Request one joystick rearm after restoring the input link
   status         Inspect selected ROS graph and bounded feedback samples
   test           Existing structural and colcon tests (simulation only)
@@ -25,7 +27,7 @@ headless=
 if (( $# )); then shift; fi
 case "$command" in
   help|-h|--help) usage; exit 0;;
-  start)
+  start|accept)
     while (( $# )); do
       case "$1" in
         --headless) headless=1;;
@@ -43,6 +45,15 @@ case "$command" in
   build|status|test|rearm) (( $# == 0 )) || { usage >&2; exit 2; };;
   *) usage >&2; exit 2;;
 esac
+if [[ "$command" == accept ]]; then
+  [[ -z "$port" ]] || { usage >&2; exit 2; }
+  windows_port="${windows_port:-COM3}"
+  headless=1
+  if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
+    echo "Joystick acceptance needs a desktop display." >&2; exit 1
+  fi
+  python3 -c 'import tkinter' || { echo "Joystick acceptance needs Python Tk." >&2; exit 1; }
+fi
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-42}"
 export ROS_LOCALHOST_ONLY="${ROS_LOCALHOST_ONLY:-1}"
 if [[ ! "$ROS_DOMAIN_ID" =~ ^[0-9]{1,3}$ ]] || (( 10#$ROS_DOMAIN_ID > 101 )); then
@@ -119,7 +130,7 @@ case "$command" in
     python3 -m unittest discover -s tests -v
     failed=0; colcon test --base-paths src --executor sequential --event-handlers console_direct+ || failed=1
     colcon test-result --verbose || failed=1; exit "$failed";;
-  start)
+  start|accept)
     check_packages >/dev/null; check_overlay; check_port
     if [[ -n "$windows_port" ]] && ! command -v powershell.exe >/dev/null; then
       echo "Windows COM mode requires WSL interop with powershell.exe." >&2; exit 1
@@ -138,6 +149,7 @@ case "$command" in
     if [[ -n "$port" ]]; then args+=(--port "$port"); fi
     if [[ -n "$windows_port" ]]; then args+=(--windows-port "$windows_port"); fi
     if [[ -n "$headless" ]]; then args+=(--headless); fi
+    if [[ "$command" == accept ]]; then args+=(--acceptance); fi
     echo "Simulation only; Ctrl+C to stop. Keep buttons released at startup."
     exec python3 scripts/operator_session.py "${args[@]}";;
 esac

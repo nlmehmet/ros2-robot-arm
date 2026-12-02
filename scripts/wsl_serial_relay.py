@@ -20,11 +20,10 @@ RETRY_DELAYS_S = (1, 2)
 STABLE_STREAM_S = 30
 
 
-def windows_command(port):
-    # Pass the script through interop, independent of Windows path mappings and
-    # the user's working directory. The caller validates the COM name.
-    script = Path(__file__).with_name('read_windows_joystick.ps1').read_text()
-    command = f"& {{\n{script}\n}} -Port '{port}'"
+def windows_command(script_name, arguments):
+    # Pass the script through interop, independent of Windows path mappings.
+    script = Path(__file__).with_name(script_name).read_text()
+    command = f"& {{\n{script}\n}} {arguments}"
     encoded = base64.b64encode(command.encode('utf-16le')).decode('ascii')
     return ['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded]
 
@@ -53,7 +52,7 @@ def stop_reader(reader):
         reader.wait()
 
 
-def forward(command, link, mark_ready=None):
+def forward(command, link, mark_data=None):
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as reader:
         try:
             fd = reader.stdout.fileno()
@@ -72,12 +71,12 @@ def forward(command, link, mark_ready=None):
                     os.close(slave)
                 os.set_blocking(master, False)
                 link.symlink_to(target)
-                if mark_ready is not None:
-                    mark_ready()
                 logging.info('Serial relay available at %s', link)
                 clients = select.poll()
                 clients.register(master, 0)
                 while True:
+                    if mark_data is not None:
+                        mark_data()
                     # POLLHUP means no slave descriptor is open. Discard bytes
                     # until the bridge opens the new session and flushes its TTY.
                     if not clients.poll(0) and os.write(master, data) != len(data):
@@ -95,28 +94,49 @@ def forward(command, link, mark_ready=None):
             stop_reader(reader)
 
 
-def recover(command, link):
+def recover(command, link, diagnose=None):
     retries = iter(RETRY_DELAYS_S)
-    active_at = None
+    first_byte = last_byte = last_wall = None
+    snapshot = None
 
-    def mark_ready():
-        nonlocal active_at
-        active_at = time.monotonic()
+    def mark_data():
+        nonlocal first_byte, last_byte, last_wall
+        last_byte = time.monotonic()
+        last_wall = time.time()
+        if first_byte is None:
+            first_byte = last_byte
 
     while True:
-        active_at = None
+        first_byte = None
         try:
-            forward(command, link, mark_ready)
+            forward(command, link, mark_data)
         except (EOFError, OSError) as error:
             logging.warning('Serial relay interrupted: %s', error)
-            if active_at is not None and time.monotonic() - active_at >= STABLE_STREAM_S:
-                retries = iter(RETRY_DELAYS_S)
+            if first_byte is not None:
+                if last_byte - first_byte >= STABLE_STREAM_S:
+                    retries = iter(RETRY_DELAYS_S)
+                if diagnose is not None and (snapshot is None or snapshot.poll() is not None):
+                    snapshot = diagnose(last_wall, time.time())
             delay = next(retries, None)
             if delay is None:
                 logging.error('Serial relay retry budget exhausted')
                 return 1
             logging.info('Retrying serial transport in %ss', delay)
             time.sleep(delay)
+
+
+def log_power_events(last_byte, failure):
+    # Do not delay PTY hangup or a serial retry while reading Windows logs.
+    # Bound the lookup after clock jumps or long sleeps.
+    end = int(failure)
+    start = max(end - 3600, min(int(last_byte), end))
+    command = windows_command('windows_serial_events.ps1', f'{start} {end}')
+    try:
+        return subprocess.Popen(['timeout', '--kill-after=1s', '5s', *command],
+                                stdin=subprocess.DEVNULL)
+    except OSError as error:
+        logging.warning('Could not start Windows power correlation: %s', error)
+        return None
 
 
 def stop(_signum, _frame):
@@ -137,7 +157,8 @@ def main():
     signal.signal(signal.SIGINT, stop)
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
     try:
-        return recover(windows_command(args.port), args.link)
+        reader = windows_command('read_windows_joystick.ps1', f"-Port '{args.port}'")
+        return recover(reader, args.link, log_power_events)
     except KeyboardInterrupt:
         return 0
 

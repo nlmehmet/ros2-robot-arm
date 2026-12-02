@@ -82,6 +82,19 @@ sleep and a separate `COM read` failure with HRESULT `0x800703E3` after wake.
 The inspected Windows event channels had no matching entry for the latter
 read cancellation, so its initiator remains unknown.
 
+For an established stream that drops, the relay records the nearest Windows
+sleep/resume events and STM32 Plug and Play events. This read-only snapshot
+runs outside the reconnect path and stops after six seconds. A matching power
+event correlates an interruption with a power transition. A missing event
+only means there was no match in the queried window. The receiver still
+latches the fault and needs an explicit rearm. The retry budget resets
+according to the observed byte stream duration.
+
+A 110-second direct Windows `SerialPort` probe, with forwarding and simulation
+off, read 88,111 bytes without reproducing the cancellation. The device
+had no `IdleUsbSelectiveSuspendPolicy` override. The short successful probe
+does not identify the cause of the intermittent awake read cancellations.
+
 A short WSLg measurement counted approximately 15.6 completed GLX buffer
 swaps per second on each active RViz drawable. It measures render submissions
 from RViz, while display compositor timing can differ. In that eight-second
@@ -90,12 +103,21 @@ the operator child processes used about 2.96 combined. The GTX 1060 reported
 49 °C during sampling and the Windows ACPI thermal zone reported about
 67 °C during the session. The CPU package temperature was unavailable.
 
-For guided physical acceptance, use a fresh default COM session with the stick
-centered. In a second WSL terminal, source Humble and the overlay, set the same
-ROS domain and run `python3 scripts/check_physical_joystick.py SESSION_DIR RELAY_PID`.
-Use the directory printed by `armctl`; `pgrep -af wsl_serial_relay.py` lists the
-relay PID and its session path. Follow the numbered live prompts. The checker
-sets one bounded simulation target near the software stop, pauses only that
-session's relay to test lost communication and waits for a separately issued
-`armctl.sh rearm`. Resume testing with a physical release and fresh press
-when prompted.
+For guided physical acceptance, stop other operator sessions and run
+`bash scripts/armctl.sh accept --windows-com COM3`. This mode uses Python Tk
+and a desktop display for the prompts, with Fortress headless. Center the
+joystick, release the deadman and click **Başla**. Follow the window through
+three seconds of sustained movement in each direction, a bounded stop
+and inward recovery. After the test interrupts its own relay, wait for the
+window to request rearm. Release the deadman, center the stick and click
+**Yeniden kur** to issue the explicit rearm request. The window then prompts
+for a fresh press and motion. Closing the window or reaching a step deadline
+ends the session. The session directory contains `acceptance.log`,
+`relay.log` and `launch.log`.
+
+The follow-up windowed run measured 7.82 seconds of sustained input in each
+direction, a 3.12159 rad bounded command and inward recovery. A deliberate
+relay interruption latched the link. Reopening the transport left the arm
+stationary. After the operator released the deadman and clicked **Yeniden
+kur**, a fresh press restored motion. The final release stopped new commands and the
+session closed cleanly.

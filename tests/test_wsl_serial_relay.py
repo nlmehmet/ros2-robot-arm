@@ -7,22 +7,40 @@ import tempfile
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from scripts.wsl_serial_relay import forward, recover
 
 
 class SerialRelayTests(unittest.TestCase):
+    def test_collects_one_snapshot_for_stream_loss_not_failed_reopens(self):
+        snapshot = Mock()
+        diagnose = Mock(return_value=snapshot)
+        attempts = iter([True, False, False])
+
+        def fail(_command, _link, mark_data):
+            if next(attempts):
+                mark_data()
+            raise EOFError('test interruption')
+
+        with (patch('scripts.wsl_serial_relay.forward', side_effect=fail),
+              patch('scripts.wsl_serial_relay.time.sleep'), self.assertLogs()):
+            self.assertEqual(recover([], Path('unused'), diagnose), 1)
+        diagnose.assert_called_once()
+        last_byte, failure = diagnose.call_args.args
+        self.assertLessEqual(last_byte, failure)
+
     def test_stable_stream_restores_retry_budget_but_flapping_does_not(self):
         now = 0
         attempts = iter([None, 0.1, 30.5, 0.1, None])
 
-        def fail(_command, _link, mark_ready):
+        def fail(_command, _link, mark_data):
             nonlocal now
             duration = next(attempts)
             if duration is not None:
-                mark_ready()
+                mark_data()
                 now += duration
+                mark_data()
             raise EOFError('test interruption')
 
         with (patch('scripts.wsl_serial_relay.forward', side_effect=fail),
