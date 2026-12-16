@@ -137,6 +137,14 @@ escaped frame, swapped and inverted axes, button mapping, simulated joint
 motion, watchdog expiry under corrupt and duplicate traffic, a real PTY hangup,
 and explicit rearming with a fresh release after both faults.
 
+At startup and after each rearm, the test streams released frames until
+`/sim_joystick/status` reports `awaiting_press` for a sample from that release.
+The `joy_stamp_ns` diagnostic value identifies the last accepted Joy input by
+its header timestamp. This lets the test exclude earlier releases and the
+bridge's generated neutral frames. The joystick node still uses monotonic
+receipt times for its watchdogs. If confirmation never arrives, the test
+fails within four seconds and reports the last teleop state.
+
 The Phase 5 checkpoint passed on Ubuntu 22.04 with ROS 2 Humble and Gazebo
 Fortress. Colcon built the four packages through `robot_arm_bringup`, and all
 14 structural checks and three focused STM32 C++ targets passed. The

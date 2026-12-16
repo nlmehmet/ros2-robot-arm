@@ -13,6 +13,7 @@ import struct
 import tempfile
 import time
 
+from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 import rclpy
 from rclpy.qos import qos_profile_sensor_data
 from rosgraph_msgs.msg import Clock
@@ -46,11 +47,45 @@ def frame(sequence, buttons=0, corrupt=False, *, x=126, y=-750):
     return b'\x7e' + escaped.replace(b'\x7e', b'\x7d\x5e') + b'\x7e'
 
 
+def release_acknowledged(status, released_stamps):
+    return (status.message == 'awaiting_press'
+            and any(v.key == 'joy_stamp_ns' and v.value in released_stamps for v in status.values))
+
+
+def test_release_requires_current_teleop_feedback():
+    status = DiagnosticStatus(message='awaiting_press', values=[KeyValue(key='joy_stamp_ns', value='12')])
+    # A previous release or a generated neutral can also report awaiting_press.
+    assert not release_acknowledged(status, {'42'})
+    status.values[0].value = '42'
+    status.message = 'feedback_stale'
+    assert not release_acknowledged(status, {'42'})
+    status.message = 'awaiting_press'
+    assert release_acknowledged(status, {'42'})
+
+
 def validate(path, first_master, unplug):
     with trajectory_session() as (node, _, read_state):
         joys = []
         commands = []
-        node.create_subscription(Joy, '/stm32_joy', joys.append, qos_profile_sensor_data)
+        released_stamps = set()
+        teleop = DiagnosticStatus(message='no status received')
+
+        def on_joy(message):
+            joys.append(message)
+            # The bridge also emits zero-filled neutral frames while faulted.
+            if (len(message.axes) == 2 and message.axes[0] == 0.75
+                    and len(message.buttons) == 16 and not any(message.buttons)):
+                stamp = message.header.stamp
+                released_stamps.add(str(stamp.sec * 10**9 + stamp.nanosec))
+
+        def on_status(message):
+            nonlocal teleop
+            for status in message.status:
+                if status.name == 'joystick_safety':
+                    teleop = status
+
+        node.create_subscription(Joy, '/stm32_joy', on_joy, qos_profile_sensor_data)
+        node.create_subscription(DiagnosticArray, '/sim_joystick/status', on_status, 1)
         node.create_subscription(JointTrajectory, '/arm_trajectory_controller/joint_trajectory',
                                  commands.append, 10)
         rearm = node.create_client(Trigger, '/stm32_joystick_bridge/rearm')
@@ -130,7 +165,8 @@ def validate(path, first_master, unplug):
                 rclpy.spin_once(node, timeout_sec=0.005)
                 record_feedback()
                 if until is not None and until():
-                    return
+                    return True
+            return False
 
         sequence = 0x7e7d
 
@@ -138,6 +174,18 @@ def validate(path, first_master, unplug):
             nonlocal sequence
             sequence += 1
             os.write(master, frame(sequence, buttons))
+
+        def release_and_wait(master, stage):
+            # Discovery and fresh feedback at the verifier do not imply that
+            # teleop has accepted a release with its own feedback ready.
+            count = len(commands)
+            released_stamps.clear()
+            confirmed = observe(4.0, lambda: send_sample(master),
+                                until=lambda: release_acknowledged(teleop, released_stamps))
+            require(confirmed, f'{stage}: release unconfirmed, teleop={teleop.message}, '
+                               f'observed releases={len(released_stamps)}')
+            require(len(commands) == count, f'{stage}: released deadman commanded motion')
+            print(f'PASS {stage} release confirmed by teleop', flush=True)
 
         def require_neutral(message):
             require(list(message.axes) == [0.0, 0.0] and list(message.buttons) == [0] * 16,
@@ -168,10 +216,7 @@ def validate(path, first_master, unplug):
         require(abs(joys[-1].axes[1] - 0.126) < 1e-6, 'Axis swap or inversion failed')
         require(list(joys[-1].buttons) == [0] * 16, 'Release was not published')
 
-        # The test observer receiving the fragmented release does not mean the
-        # teleop subscriber received it. Stream fresh released samples as the
-        # real joystick does before changing to a held deadman.
-        observe(0.20, lambda: send_sample(first_master))
+        release_and_wait(first_master, 'startup')
         require(not commands, 'Released startup deadman commanded motion')
 
         start = position()
@@ -181,7 +226,7 @@ def validate(path, first_master, unplug):
                 until=lambda: position() > start + 0.025)
         require(joys[-1].buttons[1] == joys[-1].buttons[15] == 1, 'Button mapping failed')
         require(commands and commands[-1].joint_names == ['joint_6'],
-                'Serial joystick did not command the selected simulated joint')
+                f'Serial joystick did not command the selected simulated joint, teleop={teleop.message}')
         require(position() > start + 0.025,
                 f'Simulated joint did not follow joystick command: {start} -> {position()}')
 
@@ -196,9 +241,10 @@ def validate(path, first_master, unplug):
         # Keep the opened PTY alive while rearming, then exercise a real hangup.
         require(request_rearm(), 'Watchdog fault could not be rearmed')
         quiet_neutral(0.12, lambda: send_sample(first_master, 2))
-        observe(0.08, lambda: send_sample(first_master))
-        observe(0.22, lambda: send_sample(first_master, 2))
-        require(len(commands) > count, 'Fresh release and press did not resume motion')
+        require(len(commands) == count, 'Held deadman resumed motion after watchdog rearm')
+        release_and_wait(first_master, 'watchdog rearm')
+        require(observe(4.0, lambda: send_sample(first_master, 2), until=lambda: len(commands) > count),
+                f'Fresh release and press did not resume motion, teleop={teleop.message}')
 
         unplug()
         observe(0.10)
@@ -212,9 +258,9 @@ def validate(path, first_master, unplug):
             quiet_neutral(0.08, lambda: os.write(second_master, frame(sequence - 1)))
             quiet_neutral(0.10, lambda: send_sample(second_master, 2))
             require(len(commands) == count, 'Stale release or held deadman resumed motion')
-            observe(0.10, lambda: send_sample(second_master))
-            observe(0.30, lambda: send_sample(second_master, 2))
-            require(len(commands) > count, 'Rearmed replacement PTY did not resume motion')
+            release_and_wait(second_master, 'replacement PTY')
+            require(observe(4.0, lambda: send_sample(second_master, 2), until=lambda: len(commands) > count),
+                    f'Rearmed replacement PTY did not resume motion, teleop={teleop.message}')
         if os.environ.get('ROBOT_ARM_CAPTURE_TRACE') == '1':
             require(len(trace) >= 10, 'Insufficient real simulation feedback samples')
             origin = trace[0][0]
