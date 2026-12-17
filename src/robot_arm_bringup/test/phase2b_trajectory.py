@@ -7,6 +7,7 @@ import math
 import os
 from pathlib import Path
 import signal
+import subprocess
 import tempfile
 import time
 import uuid
@@ -188,13 +189,29 @@ def validate_trajectory():
             verify_goal({"joint_6": 0.0}, duration=7)
 
 
+def request_server_stop():
+    # Server exit triggers the launch file's OnProcessExit shutdown handler.
+    # Keep SIGINT as a fallback if Fortress never started or cannot answer.
+    try:
+        output, _ = command(
+            "ign", "service", "-s", "/server_control", "--reqtype", "ignition.msgs.ServerControl",
+            "--reptype", "ignition.msgs.Boolean", "--timeout", "2000", "--req", "stop: true",
+            timeout=3,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"Fortress stop request failed: {error}", flush=True)
+        return False
+    return output.strip() == "data: true"
+
+
 def run_simulation(domain, validate, label, launch_arguments=()):
     require(0 <= domain <= 101, "Choose an unused ROS domain in 0–101")
+    partition = f"{label}-{uuid.uuid4().hex}"
     os.environ.update(
-        ROS_DOMAIN_ID=str(domain), ROS_LOCALHOST_ONLY="1", IGN_IP="127.0.0.1",
-        IGN_PARTITION=f"{label}-{uuid.uuid4().hex}",
+        ROS_DOMAIN_ID=str(domain), ROS_LOCALHOST_ONLY="1", IGN_IP="127.0.0.1", GZ_IP="127.0.0.1",
+        IGN_PARTITION=partition, GZ_PARTITION=partition,
     )
-    for key in ("DISPLAY", "WAYLAND_DISPLAY", "IGN_RELAY"):
+    for key in ("DISPLAY", "WAYLAND_DISPLAY", "IGN_RELAY", "GZ_RELAY"):
         os.environ.pop(key, None)
     topics, _ = command("ros2", "topic", "list", "--no-daemon", "--spin-time", "1")
     require(set(topics.splitlines()) <= {"/parameter_events", "/rosout"}, "ROS domain has other topics")
@@ -205,7 +222,7 @@ def run_simulation(domain, validate, label, launch_arguments=()):
     print(f"Evidence: {evidence}; IGN_PARTITION={os.environ['IGN_PARTITION']}; domain={domain}",
           flush=True)
     with background(evidence / "launch.log", "ros2", "launch", "robot_arm_bringup",
-                    "reference_arm_sim.launch.py", *launch_arguments):
+                    "reference_arm_sim.launch.py", *launch_arguments, request_stop=request_server_stop):
         validate()
 
     # Allow discovery to retire the verifier's participant after rclpy shutdown.

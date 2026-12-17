@@ -50,7 +50,7 @@ def group_exists(pid):
 
 
 @contextmanager
-def background(log, *args):
+def background(log, *args, request_stop=None):
     print(f"$ {shlex.join(args)} > {log}", flush=True)
     with log.open("w") as output:
         process = subprocess.Popen(
@@ -65,7 +65,8 @@ def background(log, *args):
                 # Launch forwards signals to children. A second simultaneous
                 # interrupt can race the Fortress and Qt shutdown handlers.
                 if args[:2] == ('ros2', 'launch') and running:
-                    process.send_signal(signal.SIGINT)
+                    if request_stop is None or not request_stop():
+                        process.send_signal(signal.SIGINT)
                 else:
                     os.killpg(process.pid, signal.SIGINT)
             deadline = start + 8

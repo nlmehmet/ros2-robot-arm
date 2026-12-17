@@ -117,6 +117,7 @@ class SimJoystick(Node):
 
         self.joy_at = self.position_at = self.clock_at = -math.inf
         self.clock_stamp = None
+        self.joy_stamp_ns = 0
         self.mode_ready_at = None
         self.last_command_at = None
         self.jog_joints = ()
@@ -132,9 +133,8 @@ class SimJoystick(Node):
         self.publisher = self.create_publisher(JointTrajectory, '~/joint_trajectory', 1)
         steady = Clock(clock_type=ClockType.STEADY_TIME)
         self.create_timer(COMMAND_PERIOD, self.publish_command, clock=steady)
-        if self.paired:
-            self.status = self.create_publisher(DiagnosticArray, '~/status', 1)
-            self.create_timer(0.25, self.publish_status, clock=steady)
+        self.status = self.create_publisher(DiagnosticArray, '~/status', 1)
+        self.create_timer(0.25, self.publish_status, clock=steady)
         if self.paired and not self.fixed_pair:
             self.action = ActionClient(self, FollowJointTrajectory,
                                        '/arm_trajectory_controller/follow_joint_trajectory')
@@ -242,6 +242,8 @@ class SimJoystick(Node):
             self.disarm()
             return
         self.joy_at = now
+        # Correlate diagnostics with the source sample. Timeouts use monotonic receipt time.
+        self.joy_stamp_ns = message.header.stamp.sec * 10**9 + message.header.stamp.nanosec
         directions = tuple(message.axes[axis] if abs(message.axes[axis]) > DEADZONE else 0.0
                            for axis in self.axes)
         neutral = not any(directions)
@@ -392,7 +394,8 @@ class SimJoystick(Node):
         status.values = [KeyValue(key='mode', value=str(self.mode)),
                          KeyValue(key='individual_joint', value=str(self.individual_joint)),
                          KeyValue(key='motion', value=self.motion_status),
-                         KeyValue(key='selection', value=' '.join(self.selection))]
+                         KeyValue(key='selection', value=' '.join(self.selection)),
+                         KeyValue(key='joy_stamp_ns', value=str(self.joy_stamp_ns))]
         self.status.publish(DiagnosticArray(status=[status]))
 
 
